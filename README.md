@@ -1,24 +1,34 @@
-# Agent benchmark: JeKa, Maven, Gradle
+# Agent development loop: JeKa, Maven, Gradle
 
-What does it really cost an AI agent, in tokens and in time, to build an application from scratch with each build tool?
-Protocol discussed in [jeka-dev/jeka#676](https://github.com/jeka-dev/jeka/issues/676).
+What does it really cost an AI agent, in tokens and in time, to create an application and make it evolve with each build
+tool? Protocol discussed in [jeka-dev/jeka#676](https://github.com/jeka-dev/jeka/issues/676).
 
-**No results yet**: the harness was tested with a simulated agent only.
+**No publishable results yet**: `results/pilot` is a first pilot, one run per tool and per series, limited to the creation
+of the application.
 
 ## Protocol
 
 - **Naive agent**: Claude Code, headless, in a new container and an empty directory. No `CLAUDE.md`, memory, skills, MCP
   servers, hooks or user configuration. Model, effort, Claude Code and tool versions are pinned in `config.json`.
-- **Same prompt** for every tool, only its name changes: [`scenario/prompt.md`](scenario/prompt.md), followed by the HTTP
-  contract, [`scenario/contract.md`](scenario/contract.md). No hint on how to use the tool.
+- **One session of five steps**, in the same container. The agent doesn't know the next steps, and keeps what it learned:
+
+  | Step | What it exercises |
+  |---|---|
+  | [Create](scenario/1-create.md) a Spring Boot REST API | discovery of the tool, build from scratch |
+  | [CSV](scenario/2-csv.md) export and import | new dependency, new feature |
+  | [Rules](scenario/3-rules.md) that change | existing tests that break |
+  | [MapStruct](scenario/4-mapstruct.md) | annotation processor in the build |
+  | [Concurrency](scenario/5-concurrency.md) bug report | reproduce, debug |
+
+- **Same prompts** for every tool: only its name changes, in the first one. No hint on how to use the tool.
 - **Two series**, reported separately. *Web closed*: only the hosts that builds need are reachable. *Web open*: the agent
   can search and read the web.
 - **Empty caches** at the start of every run. Maven and Gradle find a JDK, JeKa downloads its own. Download time is
   reported separately.
 - **5 runs per tool and per series**, in random order by rounds.
-- **Limit per run**, in time and tokens. The values in `config.json` are provisional: set them after a pilot.
-- **Success**: the agent's tests pass, and the [external acceptance test](acceptance/acceptance.py) passes on the jar. The
-  agent never sees that test.
+- **Limit per run**, all steps together, in time and tokens. The values in `config.json` are provisional: set them after a pilot.
+- **Success**: after every step, the agent's tests pass, and the [external acceptance test](acceptance/acceptance.py) passes
+  on the jar. It checks again what the previous steps asked. The agent never sees it.
 
 ## Run it
 
@@ -33,7 +43,7 @@ export ANTHROPIC_API_KEY=...
 
 A campaign can be stopped and restarted: finished runs are kept. It refuses to mix models, versions, limits or prompts.
 `--tools` and `--series` restrict a campaign. Results go to `results/<campaign>/`: `report.md`, `runs.csv`, and for each
-run the transcript, the network log, the sources written by the agent and `result.json`.
+run `result.json`, the network log, and for each step the transcript and the sources written by the agent.
 
 Check the harness without tokens: `python3 -m unittest discover tests`, then `./bench.py build` and `./bench.py smoke`, which
 runs a real build with each tool through the closed network. The *Check* workflow does it on every push.
@@ -62,5 +72,4 @@ Shared runners vary in speed: compare tokens with confidence, times with caution
 - In the *web closed* series, `github.com` stays reachable, since the JDK and the Gradle wrapper are downloaded from it.
   An agent could read documentation there: the report lists the runs that name an outside URL in a shell command.
 - The agent starts JeKa with a model that knows Maven and Gradle far better. This is part of what is measured.
-- A small application made from scratch has few build loops, where the size of the build output matters most. Evolving an
-  existing project is a separate scenario, not covered yet.
+- The steps are small and the application too: a large code base, or a multi-module build, is not covered.

@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""End-to-end benchmark: a naive AI agent builds the same application with JeKa, Maven and Gradle.
+"""End-to-end benchmark: a naive AI agent creates then evolves the same application with JeKa, Maven and Gradle.
 
   bench.py build                     build the Docker images
   bench.py smoke                     check the images and the closed network with real builds, without any agent
@@ -39,6 +39,7 @@ import acceptance  # noqa: E402
 SECRETS = ("ANTHROPIC_API_KEY", "CLAUDE_CODE_OAUTH_TOKEN")
 SERIES = ("closed", "open")
 API_HOST = "api.anthropic.com"
+STEPS = [p.stem for p in sorted((ROOT / "scenario").glob("[0-9]-*.md"))]
 BUILD_OUTPUT = {".git", "target", "build", "jeka-output", ".gradle", ".jeka-work"}
 PREFIX = "agentbench"
 
@@ -112,8 +113,11 @@ def text_of(content):
     return "".join(b.get("text", "") for b in content or [] if isinstance(b, dict))
 
 
-def analyse(events):
-    """Metrics from the stream-json events of Claude Code, each stamped on arrival with `_t` (seconds)."""
+def analyse(events, previous=None):
+    """Metrics of one step, from the stream-json events of Claude Code, each stamped on arrival with `_t` (seconds).
+
+    `previous` is the raw modelUsage of the step before: when a resumed session reports cumulated figures, it is subtracted.
+    """
     usage, pending, result = {}, {}, None
     calls, reads = collections.Counter(), collections.Counter()
     build_seconds, failed_builds, builds, web_commands = 0.0, 0, 0, []
@@ -150,7 +154,8 @@ def analyse(events):
                         failed_builds += 1
         elif e.get("type") == "result":
             result = e
-    mu = (result or {}).get("modelUsage") or {}
+    raw = (result or {}).get("modelUsage") or {}
+    mu, cost = own_usage(raw, previous or {}, live_tokens(usage)["cache_read"])
     if mu:
         tokens = {"input": sum(m.get("inputTokens", 0) for m in mu.values()),
                   "cache_write": sum(m.get("cacheCreationInputTokens", 0) for m in mu.values()),
@@ -158,13 +163,13 @@ def analyse(events):
                   "output": sum(m.get("outputTokens", 0) for m in mu.values())}
     else:  # stopped by the limit: no final event, output is a lower bound
         tokens = live_tokens(usage)
-    details = ((result or {}).get("usage") or {}).get("output_tokens_details") or {}
-    tokens["thinking"] = details.get("thinking_tokens")  # already counted in output
+    tokens["thinking"] = sum(m.get("thinkingTokens", 0) for m in mu.values()) if mu else None  # already counted in output
     tokens["total"] = sum(tokens[k] for k in ("input", "cache_write", "cache_read", "output"))
     return {
         "tokens": tokens,
         "tokens_complete": bool(mu),
-        "cost_usd": (result or {}).get("total_cost_usd"),
+        "cost_usd": cost,
+        "raw_model_usage": raw,
         "turns": (result or {}).get("num_turns") or len(usage),
         "tool_calls": sum(calls.values()), "tool_calls_by_name": dict(calls),
         "builds": builds, "failed_builds": failed_builds, "build_seconds": round(build_seconds, 1),
@@ -174,6 +179,17 @@ def analyse(events):
         "agent_error": bool((result or {}).get("is_error")),
         "agent_finished": result is not None,
     }
+
+
+def own_usage(raw, previous, live_cache_read):
+    """modelUsage and cost of this step only. The cache reads of the messages tell whether the figures are cumulated."""
+    if not raw:
+        return {}, None
+    delta = {m: {k: v - (previous.get(m, {}).get(k) or 0) for k, v in u.items() if isinstance(v, (int, float))}
+             for m, u in raw.items()}
+    gap = lambda x: abs(sum(m.get("cacheReadInputTokens", 0) for m in x.values()) - live_cache_read)
+    mu = delta if previous and all(v >= 0 for u in delta.values() for v in u.values()) and gap(delta) < gap(raw) else raw
+    return mu, sum(m.get("costUSD", 0) for m in mu.values())
 
 
 def live_tokens(usage):
@@ -192,8 +208,9 @@ def redact(line):
     return line
 
 
-def claude_command(cfg, series, prompt):
-    cmd = ["claude", "-p", prompt, "--model", cfg["model"], "--effort", cfg["effort"],
+def claude_command(cfg, series, prompt, session, first):
+    cmd = ["claude", "-p", prompt, "--session-id" if first else "--resume", session,
+           "--model", cfg["model"], "--effort", cfg["effort"],
            "--output-format", "stream-json", "--verbose", "--dangerously-skip-permissions",
            "--strict-mcp-config", "--disable-slash-commands"]
     if series == "closed":
@@ -201,10 +218,9 @@ def claude_command(cfg, series, prompt):
     return cmd
 
 
-def prompt_for(cfg, tool):
-    contract = (ROOT / "scenario/contract.md").read_text(encoding="utf-8").strip()
-    return (ROOT / "scenario/prompt.md").read_text(encoding="utf-8").strip() \
-        .replace("{tool}", cfg["tools"][tool]["label"]).replace("{contract}", contract)
+def prompt_for(cfg, tool, step):
+    return (ROOT / f"scenario/{step}.md").read_text(encoding="utf-8").strip() \
+        .replace("{tool}", cfg["tools"][tool]["label"])
 
 
 def start_gateway(cfg, name, net, internal):
@@ -226,80 +242,129 @@ def start_gateway(cfg, name, net, internal):
     return nets[net]["IPAddress"]
 
 
+def run_step(cfg, cmd, out, spent):
+    """Runs the agent for one step, within what remains of the limits. Returns its events, its duration and the limit hit."""
+    events, usage, stopped, start = [], {}, None, time.time()
+    with open(out / "stderr.txt", "w", encoding="utf-8") as err, \
+            open(out / "transcript.jsonl", "w", encoding="utf-8") as transcript:
+        p = subprocess.Popen(cmd, stdin=subprocess.DEVNULL, stdout=subprocess.PIPE, stderr=err, text=True,
+                             encoding="utf-8", errors="replace")
+        lines = queue.Queue()
+
+        def read():
+            for line in p.stdout:
+                lines.put((time.time(), line))
+            lines.put(None)
+
+        threading.Thread(target=read, daemon=True).start()
+        end = None
+        while True:
+            try:
+                item = lines.get(timeout=1)
+            except queue.Empty:
+                item = ()
+            if item is None or end and time.time() - end > 30:  # a process left behind may keep the output open
+                break
+            if item:
+                t, line = item
+                try:
+                    e = json.loads(redact(line))
+                except ValueError:
+                    e = {"type": "raw", "text": redact(line)}
+                if not isinstance(e, dict):
+                    e = {"type": "raw", "text": str(e)}
+                e["_t"] = round(t - start, 2)
+                transcript.write(json.dumps(e, ensure_ascii=False) + "\n")
+                events.append(e)
+                if e.get("type") == "assistant" and e["message"].get("usage"):
+                    usage[e["message"].get("id")] = e["message"]["usage"]
+                if e.get("type") == "result":
+                    end = t
+            if stopped is None and end is None:
+                if spent["seconds"] + time.time() - start > cfg["limits"]["minutes"] * 60:
+                    stopped = "time"
+                elif spent["tokens"] + sum(live_tokens(usage).values()) > cfg["limits"]["tokens"]:
+                    stopped = "tokens"
+                if stopped:
+                    p.terminate()
+                    break
+        if p.poll() is None:
+            p.terminate()
+        p.wait()
+    text = (out / "stderr.txt").read_text(encoding="utf-8")
+    (out / "stderr.txt").write_text(redact(text), encoding="utf-8")
+    return events, (end or time.time()) - start, stopped
+
+
+def downloads(log, start, end):
+    """Package downloads seen by the gateway between two instants."""
+    seen = [n for n in map(json.loads, log.splitlines()) if n.get("bytes") and n["host"] != API_HOST
+            and int(start) <= n["t"] <= int(end)]
+    return {"download_seconds": len({n["t"] for n in seen}), "download_mb": round(sum(n["bytes"] for n in seen) / 1e6, 1)}
+
+
 def run_agent(cfg, tool, series, out):
+    """One run: every step in the same container and the same session. Returns the results of the steps, None on API error."""
     rid = uuid.uuid4().hex[:8]
     net, gw, agent = (f"{PREFIX}-{x}-{rid}" for x in ("net", "gw", "agent"))
-    stopped = None
-    events = []
+    session = str(uuid.uuid4())
+    steps, previous, windows = [], {}, []
+    spent = {"seconds": 0.0, "tokens": 0}
     try:
         ip = start_gateway(cfg, gw, net, series == "closed")
         hosts = [a for h in cfg["allowed_hosts"] for a in ("--add-host", f"{h}:{ip}")]
         env = [a for s in SECRETS if os.environ.get(s) for a in ("-e", s)]
-        cmd = ["docker", "run", "--name", agent, "--network", net, *hosts, *env, image(tool),
-               *claude_command(cfg, series, prompt_for(cfg, tool))]
-        start = time.time()
-        with open(out / "stderr.txt", "w", encoding="utf-8") as err, \
-                open(out / "transcript.jsonl", "w", encoding="utf-8") as transcript:
-            p = subprocess.Popen(cmd, stdin=subprocess.DEVNULL, stdout=subprocess.PIPE, stderr=err, text=True,
-                                 encoding="utf-8", errors="replace")
-            lines = queue.Queue()
-
-            def read():
-                for line in p.stdout:
-                    lines.put((time.time(), line))
-                lines.put(None)
-
-            threading.Thread(target=read, daemon=True).start()
-            usage = {}
-            while True:
-                try:
-                    item = lines.get(timeout=1)
-                except queue.Empty:
-                    item = ()
-                if item is None:
-                    break
-                if item:
-                    t, line = item
-                    try:
-                        e = json.loads(redact(line))
-                    except ValueError:
-                        e = {"type": "raw", "text": redact(line)}
-                    if not isinstance(e, dict):
-                        e = {"type": "raw", "text": str(e)}
-                    e["_t"] = round(t - start, 2)
-                    transcript.write(json.dumps(e, ensure_ascii=False) + "\n")
-                    events.append(e)
-                    if e.get("type") == "assistant" and e["message"].get("usage"):
-                        usage[e["message"].get("id")] = e["message"]["usage"]
-                if stopped is None:
-                    if time.time() - start > cfg["limits"]["minutes"] * 60:
-                        stopped = "time"
-                    elif sum(live_tokens(usage).values()) > cfg["limits"]["tokens"]:
-                        stopped = "tokens"
-                    if stopped:
-                        docker("kill", agent, check=False)
-            p.wait()
-            seconds = time.time() - start
-        text = (out / "stderr.txt").read_text(encoding="utf-8")
-        (out / "stderr.txt").write_text(redact(text), encoding="utf-8")
-        app = out / "app"
-        docker("cp", f"{agent}:/work/.", str(app))
+        docker("run", "-d", "--init", "--name", agent, "--network", net, *hosts, *env, image(tool), "sleep", "infinity")
+        for n, step in enumerate(STEPS, 1):
+            d = out / step
+            d.mkdir()
+            start = time.time()
+            events, seconds, stopped = run_step(
+                cfg, ["docker", "exec", agent, *claude_command(cfg, series, prompt_for(cfg, tool, step), session, n == 1)],
+                d, spent)
+            windows.append((start, start + seconds))
+            m = analyse(events, previous)
+            if m["agent_error"] or not m["agent_finished"] and not stopped:
+                return None
+            previous = m["raw_model_usage"]
+            spent["seconds"] += seconds
+            spent["tokens"] += m["tokens"]["total"]
+            app = d / "app"
+            docker("cp", f"{agent}:/work/.", str(app))
+            tests, acc = test_reports(app), accept(app, d, n)
+            clean(app)
+            ok = acc["accepted"] and tests["tests"] > 0 and not tests["failures"] and not stopped
+            steps.append({"step": step, "success": ok, "seconds": round(seconds, 1), "stopped_by_limit": stopped,
+                          "tests": tests, "acceptance": acc, **m})
+            print(f"{step} {'ok' if ok else 'FAILED'} ({m['tokens']['total']:,} tokens, {seconds:.0f} s) ", end="", flush=True)
+            if stopped:
+                break
         time.sleep(2)  # last flush of the gateway
-        log = docker("logs", gw).stdout
-        (out / "network.jsonl").write_text(log, encoding="utf-8")
-        net_events = [json.loads(x) for x in log.splitlines() if x.startswith("{")]
-        downloads = [n for n in net_events if n.get("bytes") and n["host"] != API_HOST]
-        metrics = analyse(events)
-        metrics.update({
-            "seconds": round(seconds, 1), "stopped_by_limit": stopped, "exit_code": p.returncode,
-            "download_seconds": len({n["t"] for n in downloads}),
-            "download_mb": round(sum(n["bytes"] for n in downloads) / 1e6, 1),
-            "refused_hosts": sorted({n["refused"] or "?" for n in net_events if "refused" in n}),
-        })
-        return metrics, app
+        log = "\n".join(x for x in docker("logs", gw).stdout.splitlines() if x.startswith("{"))
+        (out / "network.jsonl").write_text(log + "\n", encoding="utf-8")
+        for s, w in zip(steps, windows):
+            s.update(downloads(log, *w))
+        return steps
     finally:
         docker("rm", "-f", agent, gw, check=False)
         docker("network", "rm", net, check=False)
+
+
+def total(steps):
+    """Metrics of a run: the sum of its steps."""
+    add = lambda k: sum(s[k] or 0 for s in steps)
+    reads = collections.Counter()
+    for s in steps:
+        reads.update(s["read_tokens_estimate"])
+    return {
+        "success": len(steps) == len(STEPS) and all(s["success"] for s in steps),
+        "stopped_by_limit": steps[-1]["stopped_by_limit"],
+        "tokens": {k: sum(s["tokens"][k] or 0 for s in steps) for k in steps[0]["tokens"]},
+        **{k: round(add(k), 4) for k in ("seconds", "build_seconds", "download_seconds", "download_mb", "cost_usd", "turns",
+                                         "tool_calls", "builds", "failed_builds")},
+        "read_tokens_estimate": dict(reads),
+        "web_commands": [c for s in steps for c in s["web_commands"]],
+    }
 
 
 # ---------------------------------------------------------------- smoke test
@@ -311,6 +376,9 @@ dependencies {
   implementation 'org.springframework.boot:spring-boot-starter-web'
   implementation 'org.springframework.boot:spring-boot-starter-data-jpa'
   implementation 'org.springframework.boot:spring-boot-starter-validation'
+  implementation 'org.apache.commons:commons-csv:1.12.0'
+  implementation 'org.mapstruct:mapstruct:1.6.3'
+  annotationProcessor 'org.mapstruct:mapstruct-processor:1.6.3'
   runtimeOnly 'com.h2database:h2'
   testImplementation 'org.springframework.boot:spring-boot-starter-test'
   testRuntimeOnly 'org.junit.platform:junit-platform-launcher'
@@ -354,7 +422,7 @@ def smoke(cfg):
             if not runnable_jars(app):
                 problems.append("no runnable jar")
             elif tool != "jeka":  # the JeKa sample is another application
-                acc = accept(app, out)
+                acc = accept(app, out, len(STEPS))
                 if not acc["accepted"]:
                     problems.append(f"acceptance: {acc}")
             if '"bytes"' not in log:
@@ -410,7 +478,7 @@ def test_reports(app):
     return totals
 
 
-def accept(app, out):
+def accept(app, out, step):
     jars = runnable_jars(app)
     if not jars:
         return {"accepted": False, "reason": "no runnable jar", "checks": []}
@@ -432,7 +500,7 @@ def accept(app, out):
                 time.sleep(1)
             if up or docker("inspect", "-f", "{{.State.Running}}", name).stdout.strip() != "true":
                 break
-        checks = acceptance.run(base) if up else []
+        checks = acceptance.run(base, step, jars[0]) if up else []
         return {"accepted": up and all(c["ok"] for c in checks), "jar": str(jars[0].relative_to(app)),
                 "reason": None if up else "the jar did not start", "checks": checks}
     except (RuntimeError, IndexError) as e:
@@ -454,7 +522,7 @@ def clean(app):
 
 def manifest(cfg):
     keys = ("model", "effort", "claude_code_version", "tools", "java_version", "limits", "allowed_hosts", "seed")
-    return {**{k: cfg[k] for k in keys}, "prompts": {t: prompt_for(cfg, t) for t in cfg["tools"]}}
+    return {**{k: cfg[k] for k in keys}, "steps": {s: prompt_for(cfg, next(iter(cfg["tools"])), s) for s in STEPS}}
 
 
 def plan(cfg, runs, series, tools):
@@ -500,23 +568,18 @@ def run(cfg, args):
         shutil.rmtree(out, ignore_errors=True)
         out.mkdir(parents=True)
         print(f"[{i}/{len(todo)}] {series} {tool} run {n} ... ", end="", flush=True)
-        metrics, app = run_agent(cfg, tool, series, out)
-        if metrics["agent_error"] or not metrics["agent_finished"] and not metrics["stopped_by_limit"]:
+        steps = run_agent(cfg, tool, series, out)
+        if steps is None:
             # API or sign-in failure: says nothing about the tool. Not recorded, so a restart runs it again.
             api_errors += 1
-            print(f"agent error, not recorded (see {out / 'transcript.jsonl'})")
+            print(f"agent error, not recorded (see {out})")
             if api_errors == 2:
                 sys.exit("Two agent errors: stopping. Fix the cause and run the same command again.")
             continue
-        tests = test_reports(app)
-        acc = accept(app, out)
-        ok = acc["accepted"] and tests["tests"] > 0 and not tests["failures"] and not metrics["stopped_by_limit"]
         res = {"tool": tool, "series": series, "run": n,
-               "date": datetime.datetime.now().astimezone().isoformat(timespec="seconds"),
-               "success": ok, "tests": tests, "acceptance": acc, **metrics}
-        clean(app)
+               "date": datetime.datetime.now().astimezone().isoformat(timespec="seconds"), **total(steps), "steps": steps}
         (out / "result.json").write_text(json.dumps(res, indent=2, ensure_ascii=False), encoding="utf-8")
-        print(f"{'success' if ok else 'FAILED'}, {res['tokens']['total']:,} tokens, {res['seconds']:.0f} s")
+        print(f"=> {'success' if res['success'] else 'FAILED'}, {res['tokens']['total']:,} tokens, {res['seconds']:.0f} s")
     report(cfg, args)
     if api_errors:
         sys.exit("Some runs are missing: run the same command again.")
@@ -563,8 +626,9 @@ def report(cfg, args):
           "- Tools: " + ", ".join(f"{t['label']} {t['version']}" for t in m["tools"].values()) + f"; Java {m['java_version']}",
           f"- Runs from {min((r['date'] for r in rows), default='-')} to {max((r['date'] for r in rows), default='-')}",
           f"- Limit per run: {m['limits']['minutes']} min, {m['limits']['tokens']:,} tokens", "",
-          "Median (min – max) over the **successful** runs. A run succeeds when the agent's tests pass and the external "
-          "acceptance test passes, within the limit. Read the success rate first: a tool with failed runs is measured on "
+          "One run is one session: " + ", then ".join(m["steps"]) + ". ",
+          "Median (min – max) over the **successful** runs. A run succeeds when, after every step, the agent's tests pass and "
+          "the external acceptance test passes, within the limit. Read the success rate first: a tool with failed runs is measured on "
           "its easiest ones."]
     for s in SERIES:
         sub = {t: [r for r in rows if r["series"] == s and r["tool"] == t] for t in tools}
@@ -577,15 +641,36 @@ def report(cfg, args):
                "| Stopped by the limit | " + " | ".join(str(sum(bool(r["stopped_by_limit"]) for r in sub[t])) for t in tools) + " |"]
         for label, get, fmt in METRICS:
             md.append(f"| {label} | " + " | ".join(cell(good[t], get, fmt) for t in tools) + " |")
+        names = list(m["steps"])
+        md += ["", "Cumulated after each step: does the learning cost of a tool pay off along the way?", "",
+               "| After step | " + " | ".join(m["tools"][t]["label"] for t in tools) + " |", "|---|" + "---:|" * len(tools)]
+        for i, name in enumerate(names, 1):
+            cells = []
+            for t in tools:
+                cum = [(sum(x["cost_usd"] or 0 for x in r["steps"][:i]), sum(x["tokens"]["total"] for x in r["steps"][:i]),
+                        sum(x["seconds"] for x in r["steps"][:i])) for r in good[t]]
+                cells.append("${:,.2f}, {:,.0f} tokens, {:,.0f} s".format(*map(statistics.median, zip(*cum))) if cum else "n/a")
+            md.append(f"| {name} | " + " | ".join(cells) + " |")
+        md += ["", "Each step alone:", "",
+               "| Step | " + " | ".join(m["tools"][t]["label"] for t in tools) + " |", "|---|" + "---:|" * len(tools)]
+        for i, name in enumerate(names):
+            cells = []
+            for t in tools:
+                v = [(r["steps"][i]["cost_usd"] or 0, r["steps"][i]["tokens"]["total"], r["steps"][i]["seconds"],
+                      r["steps"][i]["builds"], r["steps"][i]["failed_builds"]) for r in good[t]]
+                cells.append("${:,.2f}, {:,.0f} tokens, {:,.0f} s, {:,.0f} builds, {:,.0f} failed".format(
+                    *map(statistics.median, zip(*v))) if v else "n/a")
+            md.append(f"| {name} | " + " | ".join(cells) + " |")
         failed = [r for t in tools for r in sub[t] if not r["success"]]
         if failed:
             md += ["", "Failed runs:", ""]
             for r in failed:
-                why = f"stopped by the {r['stopped_by_limit']} limit" if r["stopped_by_limit"] else \
-                    r["acceptance"]["reason"] or \
-                    ", ".join(c["name"] for c in r["acceptance"]["checks"] if not c["ok"]) or \
-                    f"tests: {r['tests']['tests']} run, {r['tests']['failures']} failed"
-                md.append(f"- {r['tool']} run {r['run']}: {why}")
+                x = next(x for x in r["steps"] if not x["success"])
+                why = f"stopped by the {x['stopped_by_limit']} limit" if x["stopped_by_limit"] else \
+                    x["acceptance"]["reason"] or \
+                    ", ".join(c["name"] for c in x["acceptance"]["checks"] if not c["ok"]) or \
+                    f"tests: {x['tests']['tests']} run, {x['tests']['failures']} failed"
+                md.append(f"- {r['tool']} run {r['run']}, step {x['step']}: {why}")
         leaks = [r for t in tools for r in sub[t] if r["web_commands"]] if s == "closed" else []
         if leaks:
             md += ["", "Runs to check by hand: a shell command names an outside URL, on a host that builds need:", ""]

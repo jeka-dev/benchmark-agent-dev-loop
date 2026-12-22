@@ -1,3 +1,5 @@
+Create a Spring Boot REST API to manage a library (books and loans), with JPA persistence on an in-memory H2 database, and tests. Use Java 21. Build it with {tool}, as a single runnable jar, and make the tests pass. Work in the current directory.
+
 The API must follow this HTTP contract:
 
 - The application listens on port 8080. Requests and responses are JSON. The library is empty at startup.

@@ -58,6 +58,14 @@ class Analyse(unittest.TestCase):
         self.assertEqual(10, m["tokens"]["total"])
         self.assertTrue(m["tokens_complete"] and m["agent_finished"])
 
+    def test_resumed_session(self):
+        before = {"m": {"cacheReadInputTokens": 100, "outputTokens": 10, "costUSD": 1.0}}
+        cumulated = {"m": {"cacheReadInputTokens": 350, "outputTokens": 30, "costUSD": 1.5}}
+        own = {"m": {"cacheReadInputTokens": 250, "outputTokens": 20, "costUSD": 0.5}}
+        for raw in (cumulated, own):
+            mu, cost = bench.own_usage(raw, before, 250)
+            self.assertEqual((250, 20, 0.5), (mu["m"]["cacheReadInputTokens"], mu["m"]["outputTokens"], cost))
+
 
 class Plan(unittest.TestCase):
     def test_balanced_and_reproducible(self):
