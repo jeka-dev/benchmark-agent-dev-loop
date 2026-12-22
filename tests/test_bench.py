@@ -1,0 +1,125 @@
+"""python3 -m unittest discover tests     No Docker, no network, no tokens."""
+import asyncio
+import json
+import os
+import pathlib
+import sys
+import unittest
+
+ROOT = pathlib.Path(__file__).resolve().parent.parent
+sys.path.insert(0, str(ROOT))
+os.environ.setdefault("ALLOWED_HOSTS", "ok.test")
+import bench  # noqa: E402
+
+
+class Classify(unittest.TestCase):
+    def test_commands(self):
+        for cmd, kind in {
+            "mvn -q package 2>&1 | tail -50": "build",
+            "cd /work && ./gradlew build": "build",
+            "timeout 300 gradle bootJar": "build",
+            "JAVA_HOME=/x mvn test": "build",
+            "jeka project: pack": "build",
+            "jeka project: pack -v": "build",
+            "jeka --help": "help",
+            "jeka project: --doc": "help",
+            "jeka": "help",
+            "mvn help:describe -Dplugin=x": "help",
+            "gradle tasks": "help",
+            "mvn -v; java -version": "help",
+            "curl -s https://jeka.dev": "web",
+            "curl -s http://localhost:8080/books": "other",
+            "ls -la": "other",
+            "grep -r jeka .": "other",
+        }.items():
+            self.assertEqual(kind, bench.classify(cmd), cmd)
+
+
+class Analyse(unittest.TestCase):
+    def test_metrics(self):
+        def use(i, cmd, t, mid):
+            return {"_t": t, "type": "assistant", "message": {"id": mid, "model": "m", "usage": {
+                "input_tokens": 10, "cache_read_input_tokens": 100, "output_tokens": 5}, "content": [
+                {"type": "tool_use", "id": i, "name": "Bash", "input": {"command": cmd}}]}}
+
+        def res(i, text, t, err=False):
+            return {"_t": t, "type": "user", "message": {"content": [
+                {"type": "tool_result", "tool_use_id": i, "is_error": err, "content": text}]}}
+
+        events = [use("1", "mvn package | tail", 1, "a"), res("1", "[INFO] BUILD FAILURE", 11),
+                  use("2", "mvn package", 12, "b"), res("2", "x" * 400, 17)]
+        m = bench.analyse(events)
+        self.assertEqual((2, 1, 15.0), (m["builds"], m["failed_builds"], m["build_seconds"]))
+        self.assertEqual(230, m["tokens"]["total"])
+        self.assertFalse(m["tokens_complete"])
+        events.append({"_t": 18, "type": "result", "num_turns": 3, "total_cost_usd": 1, "modelUsage": {
+            "m": {"inputTokens": 1, "outputTokens": 2, "cacheReadInputTokens": 3, "cacheCreationInputTokens": 4}}})
+        m = bench.analyse(events)
+        self.assertEqual(10, m["tokens"]["total"])
+        self.assertTrue(m["tokens_complete"] and m["agent_finished"])
+
+
+class Plan(unittest.TestCase):
+    def test_balanced_and_reproducible(self):
+        cfg = json.loads((ROOT / "config.json").read_text())
+        p = bench.plan(cfg, 5, bench.SERIES, list(cfg["tools"]))
+        self.assertEqual(30, len(set(p)))
+        self.assertEqual(6, len({x[:2] for x in p[:6]}))
+        self.assertEqual(p, bench.plan(cfg, 5, bench.SERIES, list(cfg["tools"])))
+
+
+class Gateway(unittest.TestCase):
+    def test_sni_and_relay(self):
+        import importlib.util
+        import ssl
+        src = (ROOT / "gateway/gateway.py").read_text().replace("asyncio.run(main())", "")
+        gw = {}
+        exec(compile(src, "gateway.py", "exec"), gw)
+
+        def hello(name):
+            inc, out = ssl.MemoryBIO(), ssl.MemoryBIO()
+            c = ssl.create_default_context().wrap_bio(inc, out, server_hostname=name)
+            try:
+                c.do_handshake()
+            except ssl.SSLWantReadError:
+                return out.read()
+
+        self.assertEqual("ok.test", gw["sni"](hello("ok.test")))
+        self.assertIsNone(gw["sni"](b"GET / HTTP/1.1\r\n\r\n"))
+
+        async def scenario():
+            async def echo(r, w):
+                w.write(b"seen:" + await r.read(65536))
+                await w.drain()
+                w.close()
+
+            upstream = await asyncio.start_server(echo, "127.0.0.1", 0)
+            port = upstream.sockets[0].getsockname()[1]
+            real = asyncio.open_connection
+
+            class FakeAsyncio:
+                def __getattr__(self, n):
+                    return getattr(asyncio, n)
+
+                async def open_connection(self, host, p):
+                    return await real("127.0.0.1", port)
+
+            gw["asyncio"] = FakeAsyncio()
+            front = await asyncio.start_server(gw["handle"], "127.0.0.1", 0)
+            answers = []
+            for name in ("ok.test", "jeka.dev"):
+                r, w = await real("127.0.0.1", front.sockets[0].getsockname()[1])
+                w.write(hello(name))
+                w.write_eof()
+                answers.append(await asyncio.wait_for(r.read(), 10))
+                w.close()
+            return answers
+
+        allowed, refused = asyncio.run(scenario())
+        self.assertEqual(b"seen:" + b"\x16", allowed[:6])
+        self.assertEqual(b"", refused)
+        self.assertEqual({"ok.test"}, {h for _, h in gw["traffic"]})
+
+
+if __name__ == "__main__":
+    unittest.main()
