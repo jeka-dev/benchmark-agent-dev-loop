@@ -1,0 +1,46 @@
+{
+  "started": "2026-12-22T08:27:41+00:00",
+  "manifest": {
+    "model": "claude-opus-5-6",
+    "effort": "high",
+    "claude_code_version": "2.1.355",
+    "tools": {
+      "jeka": {
+        "label": "JeKa",
+        "version": "0.12.0"
+      },
+      "maven": {
+        "label": "Maven",
+        "version": "3.9.16"
+      },
+      "gradle": {
+        "label": "Gradle",
+        "version": "9.9.4"
+      }
+    },
+    "java_version": "21",
+    "limits": {
+      "minutes": 45,
+      "tokens": 8000000
+    },
+    "allowed_hosts": [
+      "api.anthropic.com",
+      "repo.maven.apache.org",
+      "repo1.maven.org",
+      "plugins.gradle.org",
+      "plugins-artifacts.gradle.org",
+      "services.gradle.org",
+      "downloads.gradle.org",
+      "api.foojay.io",
+      "github.com",
+      "objects.githubusercontent.com",
+      "release-assets.githubusercontent.com"
+    ],
+    "seed": 676,
+    "prompts": {
+      "jeka": "Create a Spring Boot REST API to manage a library (books and loans), with JPA persistence on an in-memory H2 database, and tests. Use Java 21. Build it with JeKa, as a single runnable jar, and make the tests pass. Work in the current directory.\n\nThe API must follow this HTTP contract:\n\n- The application listens on port 8080. Requests and responses are JSON. The library is empty at startup.\n- `POST /books` with `{\"title\": \"...\", \"author\": \"...\"}` creates a book: 201, returns `{\"id\": <number>, \"title\": \"...\", \"author\": \"...\", \"available\": true}`. A missing or blank title or author: 400.\n- `GET /books` lists all books: 200, returns a JSON array of books.\n- `GET /books/{id}` returns a book: 200. Unknown id: 404.\n- `POST /books/{id}/loans` with `{\"borrower\": \"...\"}` borrows a book: 201, returns `{\"id\": <number>, \"bookId\": <number>, \"borrower\": \"...\", \"returned\": false}`. The book then has `\"available\": false`. Book already on loan: 409. Unknown book: 404. Missing or blank borrower: 400.\n- `POST /loans/{id}/return` returns a borrowed book: 200, returns the loan with `\"returned\": true`. The book is available again. Loan already returned: 409. Unknown loan: 404.",
+      "maven": "Create a Spring Boot REST API to manage a library (books and loans), with JPA persistence on an in-memory H2 database, and tests. Use Java 21. Build it with Maven, as a single runnable jar, and make the tests pass. Work in the current directory.\n\nThe API must follow this HTTP contract:\n\n- The application listens on port 8080. Requests and responses are JSON. The library is empty at startup.\n- `POST /books` with `{\"title\": \"...\", \"author\": \"...\"}` creates a book: 201, returns `{\"id\": <number>, \"title\": \"...\", \"author\": \"...\", \"available\": true}`. A missing or blank title or author: 400.\n- `GET /books` lists all books: 200, returns a JSON array of books.\n- `GET /books/{id}` returns a book: 200. Unknown id: 404.\n- `POST /books/{id}/loans` with `{\"borrower\": \"...\"}` borrows a book: 201, returns `{\"id\": <number>, \"bookId\": <number>, \"borrower\": \"...\", \"returned\": false}`. The book then has `\"available\": false`. Book already on loan: 409. Unknown book: 404. Missing or blank borrower: 400.\n- `POST /loans/{id}/return` returns a borrowed book: 200, returns the loan with `\"returned\": true`. The book is available again. Loan already returned: 409. Unknown loan: 404.",
+      "gradle": "Create a Spring Boot REST API to manage a library (books and loans), with JPA persistence on an in-memory H2 database, and tests. Use Java 21. Build it with Gradle, as a single runnable jar, and make the tests pass. Work in the current directory.\n\nThe API must follow this HTTP contract:\n\n- The application listens on port 8080. Requests and responses are JSON. The library is empty at startup.\n- `POST /books` with `{\"title\": \"...\", \"author\": \"...\"}` creates a book: 201, returns `{\"id\": <number>, \"title\": \"...\", \"author\": \"...\", \"available\": true}`. A missing or blank title or author: 400.\n- `GET /books` lists all books: 200, returns a JSON array of books.\n- `GET /books/{id}` returns a book: 200. Unknown id: 404.\n- `POST /books/{id}/loans` with `{\"borrower\": \"...\"}` borrows a book: 201, returns `{\"id\": <number>, \"bookId\": <number>, \"borrower\": \"...\", \"returned\": false}`. The book then has `\"available\": false`. Book already on loan: 409. Unknown book: 404. Missing or blank borrower: 400.\n- `POST /loans/{id}/return` returns a borrowed book: 200, returns the loan with `\"returned\": true`. The book is available again. Loan already returned: 409. Unknown loan: 404."
+    }
+  }
+}
