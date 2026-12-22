@@ -1,0 +1,22 @@
+name: Check
+
+# No token needed: unit tests, Docker images, and a real build with each tool through the closed network.
+on:
+  push:
+    branches: [main]
+    paths-ignore: ["results/**", "**.md"]
+  pull_request:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  check:
+    runs-on: ubuntu-latest
+    timeout-minutes: 40
+    steps:
+      - uses: actions/checkout@v7
+      - run: python3 -m unittest discover tests
+      - run: ./bench.py build
+      - run: ./bench.py smoke

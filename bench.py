@@ -2,6 +2,7 @@
 """End-to-end benchmark: a naive AI agent builds the same application with JeKa, Maven and Gradle.
 
   bench.py build                     build the Docker images
+  bench.py smoke                     check the images and the closed network with real builds, without any agent
   bench.py run    --campaign NAME    run what is missing in the campaign (safe to stop and restart)
   bench.py report --campaign NAME    write report.md and runs.csv
 
@@ -22,6 +23,7 @@ import shutil
 import statistics
 import subprocess
 import sys
+import tempfile
 import threading
 import time
 import urllib.error
@@ -37,7 +39,7 @@ import acceptance  # noqa: E402
 SECRETS = ("ANTHROPIC_API_KEY", "CLAUDE_CODE_OAUTH_TOKEN")
 SERIES = ("closed", "open")
 API_HOST = "api.anthropic.com"
-BUILD_OUTPUT = {"target", "build", "jeka-output", ".gradle", ".jeka-work"}
+BUILD_OUTPUT = {".git", "target", "build", "jeka-output", ".gradle", ".jeka-work"}
 PREFIX = "agentbench"
 
 
@@ -54,10 +56,10 @@ def image(tool):
     return f"{PREFIX}-{tool}"
 
 
-def build(cfg):
+def build(cfg, tools=None):
     common = ["--build-arg", f"JAVA_VERSION={cfg['java_version']}",
               "--build-arg", f"CLAUDE_CODE_VERSION={cfg['claude_code_version']}", "-f", str(ROOT / "docker/Dockerfile")]
-    for target in [*cfg["tools"], "eval", "gateway"]:
+    for target in [*(tools or cfg["tools"]), "eval", "gateway"]:
         version = cfg["tools"].get(target, {}).get("version")
         extra = ["--build-arg", f"TOOL_VERSION={version}"] if version else []
         print(f"== image {target}", flush=True)
@@ -300,6 +302,77 @@ def run_agent(cfg, tool, series, out):
         docker("network", "rm", net, check=False)
 
 
+# ---------------------------------------------------------------- smoke test
+
+GRADLE_BUILD = """
+plugins { id 'java'; id 'org.springframework.boot' version '4.2.1'; id 'io.spring.dependency-management' version '1.1.7' }
+repositories { mavenCentral() }
+dependencies {
+  implementation 'org.springframework.boot:spring-boot-starter-web'
+  implementation 'org.springframework.boot:spring-boot-starter-data-jpa'
+  implementation 'org.springframework.boot:spring-boot-starter-validation'
+  runtimeOnly 'com.h2database:h2'
+  testImplementation 'org.springframework.boot:spring-boot-starter-test'
+  testRuntimeOnly 'org.junit.platform:junit-platform-launcher'
+}
+test { useJUnitPlatform() }
+"""
+SMOKE = {
+    "maven": "mvn -B -q package",
+    "gradle": f"rm pom.xml && cat > build.gradle <<'EOF'{GRADLE_BUILD}EOF\n"
+              "echo \"rootProject.name = 'app'\" > settings.gradle && gradle -q wrapper && ./gradlew -q build",
+    "jeka": "rm -rf pom.xml src && jeka -cp=dev.jeka:springboot-plugin springboot: project: scaffold && "
+            "sed -i 's/^jeka.java.version=.*/jeka.java.version=21/' jeka.properties && jeka project: test pack",
+}
+
+
+def smoke(cfg):
+    """A real build per tool, through the closed network: shows that the allowlist is enough, and that it closes."""
+    failed = []
+    for tool in cfg["tools"]:
+        rid = uuid.uuid4().hex[:8]
+        net, gw, box = (f"{PREFIX}-{x}-{rid}" for x in ("net", "gw", "box"))
+        out = pathlib.Path(tempfile.mkdtemp())
+        problems = []
+        try:
+            ip = start_gateway(cfg, gw, net, True)
+            hosts = [a for h in cfg["allowed_hosts"] for a in ("--add-host", f"{h}:{ip}")]
+            script = "set -e; tar x; if curl -s -m 5 -o /dev/null https://jeka.dev; then echo The web is not closed; exit 9; fi; claude --version\n" + SMOKE[tool]
+            tar = subprocess.run(["tar", "c", "-C", str(ROOT / "tests/reference-app"), "pom.xml", "src"],
+                                 check=True, stdout=subprocess.PIPE).stdout
+            r = subprocess.run(["docker", "run", "-i", "--name", box, "--network", net, *hosts, image(tool),
+                                "bash", "-c", script], input=tar, stdout=subprocess.PIPE, stderr=subprocess.STDOUT)
+            if r.returncode:
+                problems.append("build failed:\n" + r.stdout.decode("utf-8", "replace")[-5000:])
+            app = out / "app"
+            docker("cp", f"{box}:/work/.", str(app))
+            time.sleep(2)
+            log = docker("logs", gw).stdout
+            tests = test_reports(app)
+            if not tests["tests"] or tests["failures"]:
+                problems.append(f"tests: {tests}")
+            if not runnable_jars(app):
+                problems.append("no runnable jar")
+            elif tool != "jeka":  # the JeKa sample is another application
+                acc = accept(app, out)
+                if not acc["accepted"]:
+                    problems.append(f"acceptance: {acc}")
+            if '"bytes"' not in log:
+                problems.append("no traffic seen by the gateway")
+            refused = sorted({x["refused"] or "?" for x in map(json.loads, log.splitlines()) if "refused" in x})
+            print(f"{tool}: {'FAILED' if problems else 'ok'}" + (f", refused hosts: {refused}" if refused else ""), flush=True)
+            for x in problems:
+                print("  " + x, flush=True)
+            if problems:
+                failed.append(tool)
+        finally:
+            docker("rm", "-f", box, gw, check=False)
+            docker("network", "rm", net, check=False)
+            shutil.rmtree(out, ignore_errors=True)
+    if failed:
+        sys.exit("Smoke test failed: " + ", ".join(failed))
+
+
 # ---------------------------------------------------------------- evaluation of the application
 
 def runnable_jars(app):
@@ -371,7 +444,7 @@ def accept(app, out):
 
 
 def clean(app):
-    """Keeps the sources written by the agent, not the build output."""
+    """Keeps the sources written by the agent, not the build output nor a nested Git repository."""
     for path in sorted(app.rglob("*")):
         if path.is_dir() and not path.is_symlink() and path.name in BUILD_OUTPUT:
             shutil.rmtree(path, ignore_errors=True)
@@ -395,6 +468,14 @@ def plan(cfg, runs, series, tools):
     return result
 
 
+def print_plan(cfg, args):
+    """JSON matrix of the runs that are missing in the campaign, for GitHub Actions."""
+    camp = ROOT / "results" / args.campaign
+    todo = plan(cfg, args.runs or cfg["runs"], args.series, args.tools or list(cfg["tools"]))
+    print(json.dumps([{"series": s, "tool": t, "number": n} for s, t, n in todo
+                      if not (camp / s / t / f"run-{n}" / "result.json").exists()]))
+
+
 def run(cfg, args):
     if not any(os.environ.get(s) for s in SECRETS):
         sys.exit("Set ANTHROPIC_API_KEY or CLAUDE_CODE_OAUTH_TOKEN (from `claude setup-token`).")
@@ -409,6 +490,8 @@ def run(cfg, args):
         mf.write_text(json.dumps({"started": datetime.datetime.now().astimezone().isoformat(timespec="seconds"),
                                   "manifest": current}, indent=2, ensure_ascii=False), encoding="utf-8")
     todo = plan(cfg, args.runs or cfg["runs"], args.series, args.tools or list(cfg["tools"]))
+    if args.number:
+        todo = [t for t in plan(cfg, args.number, args.series, args.tools or list(cfg["tools"])) if t[2] == args.number]
     api_errors = 0
     for i, (series, tool, n) in enumerate(todo, 1):
         out = camp / series / tool / f"run-{n}"
@@ -435,6 +518,8 @@ def run(cfg, args):
         (out / "result.json").write_text(json.dumps(res, indent=2, ensure_ascii=False), encoding="utf-8")
         print(f"{'success' if ok else 'FAILED'}, {res['tokens']['total']:,} tokens, {res['seconds']:.0f} s")
     report(cfg, args)
+    if api_errors:
+        sys.exit("Some runs are missing: run the same command again.")
 
 
 # ---------------------------------------------------------------- report
@@ -449,6 +534,7 @@ METRICS = [
     ("Time, end to end (s)", lambda r: r["seconds"], "{:,.0f}"),
     ("of which build commands (s)", lambda r: r["build_seconds"], "{:,.0f}"),
     ("of which downloading (s)", lambda r: r["download_seconds"], "{:,.0f}"),
+    ("Cost at API prices (USD)", lambda r: r["cost_usd"], "{:,.2f}"),
     ("Turns", lambda r: r["turns"], "{:,.0f}"),
     ("Tool calls", lambda r: r["tool_calls"], "{:,.0f}"),
     ("Builds", lambda r: r["builds"], "{:,.0f}"),
@@ -518,11 +604,14 @@ def main():
     ap = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
     ap.add_argument("--config", default=str(ROOT / "config.json"))
     sub = ap.add_subparsers(dest="cmd", required=True)
-    sub.add_parser("build")
-    for name in ("run", "report"):
+    sub.add_parser("build").add_argument("--tools", nargs="+", choices=("jeka", "maven", "gradle"))
+    sub.add_parser("smoke")
+    for name in ("run", "plan", "report"):
         p = sub.add_parser(name)
         p.add_argument("--campaign", required=True)
         if name == "run":
+            p.add_argument("--number", type=int, help="only this run number")
+        if name != "report":
             p.add_argument("--runs", type=int, help="runs per tool and per series (default: config.json)")
             p.add_argument("--series", nargs="+", choices=SERIES, default=list(SERIES))
             p.add_argument("--tools", nargs="+", choices=("jeka", "maven", "gradle"))
@@ -530,7 +619,7 @@ def main():
     if not re.match(r"^[\w.-]+$", getattr(args, "campaign", "x")):
         sys.exit("Campaign name: letters, digits, '.', '_' and '-' only.")
     cfg = json.loads(pathlib.Path(args.config).read_text(encoding="utf-8"))
-    {"build": lambda: build(cfg), "run": lambda: run(cfg, args), "report": lambda: report(cfg, args)}[args.cmd]()
+    {"build": lambda: build(cfg, args.tools), "smoke": lambda: smoke(cfg), "plan": lambda: print_plan(cfg, args), "run": lambda: run(cfg, args), "report": lambda: report(cfg, args)}[args.cmd]()
 
 
 if __name__ == "__main__":

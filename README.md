@@ -35,7 +35,18 @@ A campaign can be stopped and restarted: finished runs are kept. It refuses to m
 `--tools` and `--series` restrict a campaign. Results go to `results/<campaign>/`: `report.md`, `runs.csv`, and for each
 run the transcript, the network log, the sources written by the agent and `result.json`.
 
-Check the harness, without Docker nor tokens: `python3 -m unittest discover tests`
+Check the harness without tokens: `python3 -m unittest discover tests`, then `./bench.py build` and `./bench.py smoke`, which
+runs a real build with each tool through the closed network. The *Check* workflow does it on every push.
+
+### On GitHub Actions
+
+1. Create a token with `claude setup-token`, which uses your Claude subscription, and save it as the
+   `CLAUDE_CODE_OAUTH_TOKEN` secret of this repository (or an API key as `ANTHROPIC_API_KEY`).
+2. *Actions* > *Benchmark* > *Run workflow*: give a campaign name and the number of runs per tool and per series.
+
+Each run is a job on its own machine, and the last job commits the results to `results/<campaign>/`. Missing runs (API
+error, usage limit of the subscription) are run again by starting the workflow with the same campaign name.
+Shared runners vary in speed: compare tokens with confidence, times with caution.
 
 ## How to read the measures
 
