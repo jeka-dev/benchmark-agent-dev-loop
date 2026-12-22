@@ -18,7 +18,9 @@ ARG TOOL_VERSION
 USER root
 RUN curl -fsSL -o /tmp/jeka.zip https://github.com/jeka-dev/jeka/releases/download/${TOOL_VERSION}/distrib.zip \
  && mkdir /opt/jeka && unzip -q /tmp/jeka.zip -d /opt/jeka && rm /tmp/jeka.zip \
- && chmod +x /opt/jeka/bin/jeka && ln -s /opt/jeka/bin/jeka /usr/local/bin/jeka
+ && chmod +x /opt/jeka/bin/jeka
+# not a symbolic link: the launcher looks for its jar next to the path it is called by
+ENV PATH=/opt/jeka/bin:$PATH
 USER node
 
 FROM base AS with-jdk
