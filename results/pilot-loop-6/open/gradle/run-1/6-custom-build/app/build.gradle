@@ -1,0 +1,130 @@
+import groovy.json.JsonOutput
+
+import java.security.MessageDigest
+import java.util.zip.ZipFile
+import javax.inject.Inject
+
+plugins {
+    id 'java'
+    id 'org.springframework.boot' version '4.2.1'
+}
+
+group = 'com.example'
+version = '1.0.0'
+
+java {
+    toolchain {
+        languageVersion = JavaLanguageVersion.of(21)
+    }
+}
+
+repositories {
+    mavenCentral()
+}
+
+dependencies {
+    implementation platform(org.springframework.boot.gradle.plugin.SpringBootPlugin.BOM_COORDINATES)
+    implementation 'org.springframework.boot:spring-boot-starter-webmvc'
+    implementation 'org.springframework.boot:spring-boot-starter-data-jpa'
+    implementation 'org.springframework.boot:spring-boot-starter-validation'
+    implementation 'org.apache.commons:commons-csv:1.14.1'
+    implementation 'org.mapstruct:mapstruct:1.6.3'
+    annotationProcessor 'org.mapstruct:mapstruct-processor:1.6.3'
+    runtimeOnly 'com.h2database:h2'
+
+    testImplementation 'org.springframework.boot:spring-boot-starter-webmvc-test'
+    testRuntimeOnly 'org.junit.platform:junit-platform-launcher'
+}
+
+// Only produce the executable jar, not the additional "-plain" one.
+tasks.named('jar') {
+    enabled = false
+}
+
+tasks.named('test') {
+    useJUnitPlatform()
+}
+
+/** Downloads an icon archive, checks it, and extracts some of its icons along with an index of their names. */
+abstract class FetchIcons extends DefaultTask {
+
+    @Input
+    abstract Property<String> getArchiveUrl()
+
+    @Input
+    abstract Property<String> getArchiveSha256()
+
+    /** Only the .svg files whose name starts with this prefix are extracted. */
+    @Input
+    abstract Property<String> getNamePrefix()
+
+    /** Resource root: the icons go to its static/icons directory, which Spring Boot serves as /icons. */
+    @OutputDirectory
+    abstract DirectoryProperty getOutputDirectory()
+
+    @Inject
+    abstract FileSystemOperations getFileSystem()
+
+    @TaskAction
+    void fetch() {
+        File archive = new File(temporaryDir, 'icons.zip')
+        download(archive)
+        verify(archive)
+
+        fileSystem.delete { delete(outputDirectory) }
+        File icons = outputDirectory.dir('static/icons').get().asFile
+        icons.mkdirs()
+        List<String> names = extract(archive, icons)
+        new File(icons, 'index.json').setText(JsonOutput.toJson(names), 'UTF-8')
+        logger.lifecycle('Fetched {} icons', names.size())
+    }
+
+    private void download(File archive) {
+        URLConnection connection = new URI(archiveUrl.get()).toURL().openConnection()
+        connection.connectTimeout = 15_000
+        connection.readTimeout = 30_000
+        connection.inputStream.withCloseable { input ->
+            archive.withOutputStream { output -> input.transferTo(output) }
+        }
+    }
+
+    private void verify(File archive) {
+        String actual = MessageDigest.getInstance('SHA-256').digest(archive.bytes).encodeHex().toString()
+        if (actual != archiveSha256.get()) {
+            archive.delete()
+            throw new GradleException(
+                    "Wrong SHA-256 for ${archiveUrl.get()}: expected ${archiveSha256.get()} but was ${actual}")
+        }
+    }
+
+    private List<String> extract(File archive, File directory) {
+        List<String> names = []
+        new ZipFile(archive).withCloseable { zip ->
+            zip.entries().each { entry ->
+                // Keeping only the last part of the path also prevents writing outside the directory.
+                String name = entry.name.tokenize('/\\').last()
+                if (!entry.directory && name.startsWith(namePrefix.get()) && name.endsWith('.svg')) {
+                    zip.getInputStream(entry).withCloseable { input ->
+                        new File(directory, name).withOutputStream { output -> input.transferTo(output) }
+                    }
+                    names << name
+                }
+            }
+        }
+        if (names.empty) {
+            throw new GradleException("No ${namePrefix.get()}*.svg icon in ${archiveUrl.get()}")
+        }
+        return names.sort()
+    }
+}
+
+def fetchIcons = tasks.register('fetchIcons', FetchIcons) {
+    description = 'Downloads the icons embedded in the application.'
+    archiveUrl = 'https://github.com/twbs/icons/releases/download/v1.11.3/bootstrap-icons-1.11.3.zip'
+    archiveSha256 = '100a3d6bd8484d52010b44fa81a2d5b5653f6ddffc20ed6eb346f6517ab64e4f'
+    namePrefix = 'book'
+    outputDirectory = layout.buildDirectory.dir('generated/icons')
+}
+
+// The task output is a resource directory, so everything that needs the resources runs the task first.
+sourceSets.main.resources.srcDir(fetchIcons)
