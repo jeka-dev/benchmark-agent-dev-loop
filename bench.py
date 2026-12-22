@@ -384,6 +384,27 @@ dependencies {
   testRuntimeOnly 'org.junit.platform:junit-platform-launcher'
 }
 test { useJUnitPlatform() }
+def icons = tasks.register('icons') {
+  def dir = layout.buildDirectory.dir('icons')
+  outputs.dir dir
+  doLast {
+    def zip = new File(temporaryDir, 'icons.zip')
+    zip.bytes = new URI('https://github.com/twbs/icons/releases/download/v1.11.3/bootstrap-icons-1.11.3.zip').toURL().bytes
+    def sha = java.security.MessageDigest.getInstance('SHA-256').digest(zip.bytes).encodeHex().toString()
+    if (sha != '100a3d6bd8484d52010b44fa81a2d5b5653f6ddffc20ed6eb346f6517ab64e4f') throw new GradleException('Bad checksum ' + sha)
+    def out = new File(dir.get().asFile, 'static/icons')
+    out.mkdirs()
+    def names = []
+    new java.util.zip.ZipFile(zip).withCloseable { z ->
+      z.entries().each { e ->
+        def name = e.name.tokenize('/').last()
+        if (name ==~ /book.*[.]svg/) { names << name; new File(out, name).bytes = z.getInputStream(e).bytes }
+      }
+    }
+    new File(out, 'index.json').text = groovy.json.JsonOutput.toJson(names.sort())
+  }
+}
+sourceSets.main.resources.srcDir icons
 """
 SMOKE = {
     "maven": "mvn -B -q package",
@@ -500,7 +521,7 @@ def accept(app, out, step):
                 time.sleep(1)
             if up or docker("inspect", "-f", "{{.State.Running}}", name).stdout.strip() != "true":
                 break
-        checks = acceptance.run(base, step, jars[0]) if up else []
+        checks = acceptance.run(base, step, jars[0], app) if up else []
         return {"accepted": up and all(c["ok"] for c in checks), "jar": str(jars[0].relative_to(app)),
                 "reason": None if up else "the jar did not start", "checks": checks}
     except (RuntimeError, IndexError) as e:

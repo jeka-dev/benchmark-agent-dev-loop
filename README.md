@@ -4,13 +4,13 @@ What does it really cost an AI agent, in tokens and in time, to create an applic
 tool? Protocol discussed in [jeka-dev/jeka#676](https://github.com/jeka-dev/jeka/issues/676).
 
 **No publishable results yet**: `results/pilot` is a first pilot, one run per tool and per series, limited to the creation
-of the application.
+of the application, and `results/pilot-loop` a second one, without the last step (custom task).
 
 ## Protocol
 
 - **Naive agent**: Claude Code, headless, in a new container and an empty directory. No `CLAUDE.md`, memory, skills, MCP
   servers, hooks or user configuration. Model, effort, Claude Code and tool versions are pinned in `config.json`.
-- **One session of five steps**, in the same container. The agent doesn't know the next steps, and keeps what it learned:
+- **One session of six steps**, in the same container. The agent doesn't know the next steps, and keeps what it learned:
 
   | Step | What it exercises |
   |---|---|
@@ -19,6 +19,7 @@ of the application.
   | [Rules](scenario/3-rules.md) that change | existing tests that break |
   | [MapStruct](scenario/4-mapstruct.md) | annotation processor in the build |
   | [Concurrency](scenario/5-concurrency.md) bug report | reproduce, debug |
+  | [Custom task](scenario/6-custom-build.md): fetch, check and embed resources | build logic that no plugin provides as is |
 
 - **Same prompts** for every tool: only its name changes, in the first one. No hint on how to use the tool.
 - **Two series**, reported separately. *Web closed*: only the hosts that builds need are reachable. *Web open*: the agent

@@ -1,18 +1,29 @@
 #!/usr/bin/env python3
 """External acceptance test: checks the behaviour asked in scenario/, with plain HTTP calls.
 
-Usage: acceptance.py http://127.0.0.1:8080 STEP [APP.jar]     Exit code 0 when every check passes.
+Usage: acceptance.py http://127.0.0.1:8080 STEP [APP.jar [PROJECT_DIR]]     Exit code 0 when every check passes.
 STEP is the number of the last step done: what the previous steps asked is checked again.
 The application must have just started. The agent never sees this file.
 """
 import concurrent.futures
 import csv
+import hashlib
 import io
 import json
+import pathlib
 import sys
 import urllib.error
 import urllib.request
 import zipfile
+
+
+ICONS = [
+    "book-fill.svg", "book-half.svg", "book.svg", "bookmark-check-fill.svg",
+    "bookmark-check.svg", "bookmark-dash-fill.svg", "bookmark-dash.svg", "bookmark-fill.svg",
+    "bookmark-heart-fill.svg", "bookmark-heart.svg", "bookmark-plus-fill.svg", "bookmark-plus.svg",
+    "bookmark-star-fill.svg", "bookmark-star.svg", "bookmark-x-fill.svg", "bookmark-x.svg",
+    "bookmark.svg", "bookmarks-fill.svg", "bookmarks.svg", "bookshelf.svg"]
+BOOK_SVG_SHA256 = "ae330ec1609b0a49ba94635e80eeffaf380e1a619affcc3881066407fadcdafb"
 
 
 def call(base, method, path, body=None):
@@ -48,7 +59,7 @@ def subset(expected, actual):
         k in actual and actual[k] == v and type(actual[k]) is type(v) for k, v in expected.items())
 
 
-def run(base, step=1, jar=None):
+def run(base, step=1, jar=None, project=None):
     checks = []
     invalid = 422 if step >= 3 else 400
 
@@ -105,6 +116,8 @@ def run(base, step=1, jar=None):
         check_mappers(check, jar)
     if step >= 5:
         check_concurrency(base, check, expect, ident)
+    if step >= 6:
+        check_icons(base, check, jar, project)
     return checks
 
 
@@ -150,6 +163,26 @@ def check_mappers(check, jar):
         check(f"{name} is generated", any(n.endswith(f"/{name}.class") for n in names))
 
 
+def check_icons(base, check, jar, project):
+    try:
+        with urllib.request.urlopen(base + "/icons/book.svg", timeout=15) as r:
+            got = hashlib.sha256(r.read()).hexdigest()
+        check("the icon is served unchanged", got == BOOK_SVG_SHA256, got)
+    except Exception as e:
+        check("the icon is served unchanged", False, repr(e))
+    try:
+        s, index = call(base, "GET", "/icons/index.json")
+        check("the index of the icons is served", s == 200 and index == ICONS, (s, index))
+    except Exception as e:
+        check("the index of the icons is served", False, repr(e))
+    names = zipfile.ZipFile(jar).namelist() if jar else []
+    svg = sorted(n.rsplit("/", 1)[-1] for n in names if n.endswith(".svg"))
+    check("the jar holds these icons only", svg == ICONS, svg[:30])
+    if project:
+        stored = [str(p) for p in pathlib.Path(project).glob("**/src/**/book*.svg")]
+        check("the icons are not stored in the sources", not stored, stored[:3])
+
+
 def check_concurrency(base, check, expect, ident):
     wrong = []
     with concurrent.futures.ThreadPoolExecutor(16) as pool:
@@ -165,7 +198,7 @@ def check_concurrency(base, check, expect, ident):
 
 
 if __name__ == "__main__":
-    result = run(sys.argv[1].rstrip("/"), int(sys.argv[2]), sys.argv[3] if len(sys.argv) > 3 else None)
+    result = run(sys.argv[1].rstrip("/"), int(sys.argv[2]), *sys.argv[3:5])
     for c in result:
         print(("PASS " if c["ok"] else "FAIL ") + c["name"] + (f"  ({c['detail']})" if c["detail"] else ""))
     sys.exit(0 if all(c["ok"] for c in result) else 1)

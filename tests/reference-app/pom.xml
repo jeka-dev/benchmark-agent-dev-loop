@@ -20,12 +20,38 @@
     <dependency><groupId>com.h2database</groupId><artifactId>h2</artifactId><scope>runtime</scope></dependency>
     <dependency><groupId>org.springframework.boot</groupId><artifactId>spring-boot-starter-test</artifactId><scope>test</scope></dependency>
   </dependencies>
-  <build><plugins><plugin>
+  <build>
+  <resources>
+    <resource><directory>src/main/resources</directory></resource>
+    <resource><directory>${project.build.directory}/icons</directory></resource>
+  </resources>
+  <plugins><plugin>
+    <groupId>org.apache.maven.plugins</groupId><artifactId>maven-antrun-plugin</artifactId><version>3.1.0</version>
+    <executions><execution>
+      <phase>generate-resources</phase><goals><goal>run</goal></goals>
+      <configuration><target>
+        <property name="zip" value="${project.build.directory}/icons.zip"/>
+        <property name="out" value="${project.build.directory}/icons/static/icons"/>
+        <get src="https://github.com/twbs/icons/releases/download/v1.11.3/bootstrap-icons-1.11.3.zip" dest="${zip}"/>
+        <checksum file="${zip}" algorithm="SHA-256" verifyproperty="ok"
+                  property="100a3d6bd8484d52010b44fa81a2d5b5653f6ddffc20ed6eb346f6517ab64e4f"/>
+        <fail message="Bad checksum"><condition><isfalse value="${ok}"/></condition></fail>
+        <unzip src="${zip}" dest="${out}">
+          <patternset><include name="*/book*.svg"/></patternset><flattenmapper/>
+        </unzip>
+        <pathconvert property="names" pathsep="&quot;,&quot;">
+          <sort><fileset dir="${out}" includes="*.svg"/></sort><flattenmapper/>
+        </pathconvert>
+        <echo file="${out}/index.json">["${names}"]</echo>
+      </target></configuration>
+    </execution></executions>
+  </plugin><plugin>
     <groupId>org.apache.maven.plugins</groupId><artifactId>maven-compiler-plugin</artifactId>
     <configuration><annotationProcessorPaths><path>
       <groupId>org.mapstruct</groupId><artifactId>mapstruct-processor</artifactId><version>${mapstruct.version}</version>
     </path></annotationProcessorPaths></configuration>
   </plugin><plugin>
     <groupId>org.springframework.boot</groupId><artifactId>spring-boot-maven-plugin</artifactId>
-  </plugin></plugins></build>
+  </plugin></plugins>
+  </build>
 </project>
