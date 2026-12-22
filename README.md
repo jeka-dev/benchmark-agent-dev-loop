@@ -57,6 +57,9 @@ runs a real build with each tool through the closed network. The *Check* workflo
 
 Each run is a job on its own machine, and the last job commits the results to `results/<campaign>/`. Missing runs (API
 error, usage limit of the subscription) are run again by starting the workflow with the same campaign name.
+*JeKa built from source* measures a version not released yet: the commit and the version it stands for are in
+`config.json` (`jeka_source`, or `./bench.py --jeka-source ...`). Its plugins are already in the image, so it downloads
+slightly less than a released version.
 Shared runners vary in speed: compare tokens with confidence, times with caution.
 
 ## How to read the measures

@@ -13,6 +13,16 @@ on:
         required: true
         type: number
         default: 1
+      tools:
+        description: Tools to run
+        required: true
+        type: choice
+        options: [jeka maven gradle, jeka]
+        default: jeka maven gradle
+      jeka_source:
+        description: JeKa built from the commit in config.json, instead of the released version
+        type: boolean
+        default: false
       parallel:
         description: Runs at the same time
         required: true
@@ -27,6 +37,7 @@ concurrency:
 
 env:
   CAMPAIGN: ${{ inputs.campaign }}
+  JEKA_SOURCE: ${{ inputs.jeka_source && '--jeka-source' || '' }}
 
 jobs:
   plan:
@@ -46,8 +57,9 @@ jobs:
       - id: plan
         env:
           RUNS: ${{ inputs.runs }}
+          TOOLS: ${{ inputs.tools }}
         run: |
-          matrix=$(./bench.py plan --campaign "$CAMPAIGN" --runs "$RUNS")
+          matrix=$(./bench.py $JEKA_SOURCE plan --campaign "$CAMPAIGN" --runs "$RUNS" --tools $TOOLS)
           echo "$matrix"
           echo "matrix=$matrix" >> "$GITHUB_OUTPUT"
 
@@ -68,13 +80,13 @@ jobs:
       NUMBER: ${{ matrix.item.number }}
     steps:
       - uses: actions/checkout@v7
-      - run: ./bench.py build --tools "$TOOL"
+      - run: ./bench.py $JEKA_SOURCE build --tools "$TOOL"
       - name: Run the agent
         env:
           CLAUDE_CODE_OAUTH_TOKEN: ${{ secrets.CLAUDE_CODE_OAUTH_TOKEN }}
           # one or the other: an API key would be billed instead of the subscription
           ANTHROPIC_API_KEY: ${{ !secrets.CLAUDE_CODE_OAUTH_TOKEN && secrets.ANTHROPIC_API_KEY || '' }}
-        run: ./bench.py run --campaign "$CAMPAIGN" --series "$SERIES" --tools "$TOOL" --number "$NUMBER"
+        run: ./bench.py $JEKA_SOURCE run --campaign "$CAMPAIGN" --series "$SERIES" --tools "$TOOL" --number "$NUMBER"
       - name: Pack the results
         if: always()
         run: tar czf run.tgz "results/$CAMPAIGN/campaign.json" "results/$CAMPAIGN/$SERIES/$TOOL/run-$NUMBER"

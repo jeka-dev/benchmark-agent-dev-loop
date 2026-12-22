@@ -61,10 +61,14 @@ def build(cfg, tools=None):
     common = ["--build-arg", f"JAVA_VERSION={cfg['java_version']}",
               "--build-arg", f"CLAUDE_CODE_VERSION={cfg['claude_code_version']}", "-f", str(ROOT / "docker/Dockerfile")]
     for target in [*(tools or cfg["tools"]), "eval", "gateway"]:
-        version = cfg["tools"].get(target, {}).get("version")
-        extra = ["--build-arg", f"TOOL_VERSION={version}"] if version else []
+        tool = cfg["tools"].get(target, {})
+        extra = ["--build-arg", f"TOOL_VERSION={tool['version']}"] if tool else []
+        stage = target
+        if tool.get("ref"):
+            stage = target + "-source"
+            extra += ["--build-arg", f"JEKA_REF={tool['ref']}"]
         print(f"== image {target}", flush=True)
-        subprocess.run(["docker", "build", "--target", target, "-t", image(target), *common, *extra,
+        subprocess.run(["docker", "build", "--target", stage, "-t", image(target), *common, *extra,
                         str(ROOT / "gateway")], check=True)
 
 
@@ -415,10 +419,10 @@ SMOKE = {
 }
 
 
-def smoke(cfg):
+def smoke(cfg, tools=None):
     """A real build per tool, through the closed network: shows that the allowlist is enough, and that it closes."""
     failed = []
-    for tool in cfg["tools"]:
+    for tool in tools or cfg["tools"]:
         rid = uuid.uuid4().hex[:8]
         net, gw, box = (f"{PREFIX}-{x}-{rid}" for x in ("net", "gw", "box"))
         out = pathlib.Path(tempfile.mkdtemp())
@@ -426,7 +430,8 @@ def smoke(cfg):
         try:
             ip = start_gateway(cfg, gw, net, True)
             hosts = [a for h in cfg["allowed_hosts"] for a in ("--add-host", f"{h}:{ip}")]
-            script = "set -e; tar x; if curl -s -m 5 -o /dev/null https://jeka.dev; then echo The web is not closed; exit 9; fi; claude --version\n" + SMOKE[tool]
+            script = "set -e; tar x; if curl -s -m 5 -o /dev/null https://jeka.dev; then echo The web is not closed; exit 9; fi; claude --version\n" + \
+                ("jeka --help | grep -e --llms; jeka --llms | grep '^# JeKa'\n" if cfg["tools"][tool].get("ref") else "") + SMOKE[tool]
             tar = subprocess.run(["tar", "c", "-C", str(ROOT / "tests/reference-app"), "pom.xml", "src"],
                                  check=True, stdout=subprocess.PIPE).stdout
             r = subprocess.run(["docker", "run", "-i", "--name", box, "--network", net, *hosts, image(tool),
@@ -644,7 +649,7 @@ def report(cfg, args):
     tools = list(m["tools"])
     md = [f"# Campaign {args.campaign}", "",
           f"- Model: `{m['model']}`, effort `{m['effort']}`; Claude Code {m['claude_code_version']}",
-          "- Tools: " + ", ".join(f"{t['label']} {t['version']}" for t in m["tools"].values()) + f"; Java {m['java_version']}",
+          "- Tools: " + ", ".join(f"{t['label']} {t['version']}" + (f" (built from commit {t['ref'][:8]})" if t.get("ref") else "") for t in m["tools"].values()) + f"; Java {m['java_version']}",
           f"- Runs from {min((r['date'] for r in rows), default='-')} to {max((r['date'] for r in rows), default='-')}",
           f"- Limit per run: {m['limits']['minutes']} min, {m['limits']['tokens']:,} tokens", "",
           "One run is one session: " + ", then ".join(m["steps"]) + ". ",
@@ -709,9 +714,11 @@ def report(cfg, args):
 def main():
     ap = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
     ap.add_argument("--config", default=str(ROOT / "config.json"))
+    ap.add_argument("--jeka-source", action="store_true",
+                    help="JeKa built from the commit of config.json (jeka_source), instead of the released version")
     sub = ap.add_subparsers(dest="cmd", required=True)
-    sub.add_parser("build").add_argument("--tools", nargs="+", choices=("jeka", "maven", "gradle"))
-    sub.add_parser("smoke")
+    for name in ("build", "smoke"):
+        sub.add_parser(name).add_argument("--tools", nargs="+", choices=("jeka", "maven", "gradle"))
     for name in ("run", "plan", "report"):
         p = sub.add_parser(name)
         p.add_argument("--campaign", required=True)
@@ -725,7 +732,9 @@ def main():
     if not re.match(r"^[\w.-]+$", getattr(args, "campaign", "x")):
         sys.exit("Campaign name: letters, digits, '.', '_' and '-' only.")
     cfg = json.loads(pathlib.Path(args.config).read_text(encoding="utf-8"))
-    {"build": lambda: build(cfg, args.tools), "smoke": lambda: smoke(cfg), "plan": lambda: print_plan(cfg, args), "run": lambda: run(cfg, args), "report": lambda: report(cfg, args)}[args.cmd]()
+    if args.jeka_source:
+        cfg["tools"]["jeka"] = cfg["jeka_source"]
+    {"build": lambda: build(cfg, args.tools), "smoke": lambda: smoke(cfg, args.tools), "plan": lambda: print_plan(cfg, args), "run": lambda: run(cfg, args), "report": lambda: report(cfg, args)}[args.cmd]()
 
 
 if __name__ == "__main__":

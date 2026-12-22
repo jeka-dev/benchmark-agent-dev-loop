@@ -27,6 +27,28 @@ FROM base AS with-jdk
 COPY --from=jdk /opt/java/openjdk /opt/java/openjdk
 ENV JAVA_HOME=/opt/java/openjdk PATH=/opt/java/openjdk/bin:$PATH
 
+# JeKa built from its sources, at a commit, as the release TOOL_VERSION would be: to measure what is not released yet.
+FROM with-jdk AS jeka-build
+ARG TOOL_VERSION
+ARG JEKA_REF
+USER root
+ENV JEKA_USER_HOME=/tmp/jeka-home JEKA_JDK_HOME=/opt/java/openjdk
+RUN git init -q /src && cd /src && git remote add origin https://github.com/jeka-dev/jeka \
+ && git fetch -q --depth 1 origin ${JEKA_REF} && git checkout -q FETCH_HEAD && git tag ${TOOL_VERSION} \
+ && bash bootstrap.sh project: pack maven: publishLocal \
+ && test -s core/jeka-output/distrib/doc/llms-full.txt
+
+# As a released version: its plugins are found, and 'jeka.version' can name it. No JDK, no other cache.
+FROM base AS jeka-source
+ARG TOOL_VERSION
+COPY --from=jeka-build /src/core/jeka-output/distrib /opt/jeka
+COPY --from=jeka-build --chown=node:node /tmp/jeka-home/maven-publish-dir /home/node/.jeka/maven-publish-dir
+COPY --from=jeka-build --chown=node:node /src/core/jeka-output/distrib /home/node/.jeka/cache/distributions/${TOOL_VERSION}
+USER root
+RUN chown node:node /home/node/.jeka /home/node/.jeka/cache /home/node/.jeka/cache/distributions
+ENV PATH=/opt/jeka/bin:$PATH
+USER node
+
 FROM with-jdk AS maven
 ARG TOOL_VERSION
 USER root
