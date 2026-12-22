@@ -33,6 +33,7 @@ ARG TOOL_VERSION
 ARG JEKA_REF
 USER root
 ENV JEKA_USER_HOME=/tmp/jeka-home JEKA_JDK_HOME=/opt/java/openjdk
+RUN apt-get update && apt-get install -y --no-install-recommends zip
 RUN git init -q /src && cd /src && git remote add origin https://github.com/jeka-dev/jeka \
  && git fetch -q --depth 1 origin ${JEKA_REF} && git checkout -q FETCH_HEAD && git tag ${TOOL_VERSION} \
  && bash bootstrap.sh project: pack maven: publishLocal \
