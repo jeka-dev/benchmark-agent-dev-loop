@@ -1,0 +1,233 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<project xmlns="http://maven.apache.org/POM/4.0.0"
+         xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance"
+         xsi:schemaLocation="http://maven.apache.org/POM/4.0.0 https://maven.apache.org/xsd/maven-4.0.0.xsd">
+    <modelVersion>4.0.0</modelVersion>
+
+    <parent>
+        <groupId>org.springframework.boot</groupId>
+        <artifactId>spring-boot-starter-parent</artifactId>
+        <version>4.2.1</version>
+        <relativePath/>
+    </parent>
+
+    <groupId>com.example</groupId>
+    <artifactId>library</artifactId>
+    <version>1.0.0</version>
+    <name>library</name>
+    <description>REST API to manage a library (books and loans)</description>
+
+    <properties>
+        <java.version>21</java.version>
+        <commons-csv.version>1.14.1</commons-csv.version>
+        <mapstruct.version>1.6.3</mapstruct.version>
+        <bouncycastle.version>1.87</bouncycastle.version>
+        <json-schema-validator.version>3.0.9</json-schema-validator.version>
+        <genres.sources>${project.build.directory}/generated-sources/genres</genres.sources>
+        <bootstrap-icons.version>1.11.3</bootstrap-icons.version>
+        <bootstrap-icons.sha256>100a3d6bd8484d52010b44fa81a2d5b5653f6ddffc20ed6eb346f6517ab64e4f</bootstrap-icons.sha256>
+    </properties>
+
+    <dependencies>
+        <dependency>
+            <groupId>org.springframework.boot</groupId>
+            <artifactId>spring-boot-starter-webmvc</artifactId>
+        </dependency>
+        <dependency>
+            <groupId>org.springframework.boot</groupId>
+            <artifactId>spring-boot-starter-validation</artifactId>
+        </dependency>
+        <dependency>
+            <groupId>org.springframework.boot</groupId>
+            <artifactId>spring-boot-starter-data-jpa</artifactId>
+        </dependency>
+        <dependency>
+            <groupId>org.apache.commons</groupId>
+            <artifactId>commons-csv</artifactId>
+            <version>${commons-csv.version}</version>
+        </dependency>
+        <dependency>
+            <groupId>org.mapstruct</groupId>
+            <artifactId>mapstruct</artifactId>
+            <version>${mapstruct.version}</version>
+        </dependency>
+        <dependency>
+            <groupId>com.h2database</groupId>
+            <artifactId>h2</artifactId>
+            <scope>runtime</scope>
+        </dependency>
+
+        <dependency>
+            <groupId>org.springframework.boot</groupId>
+            <artifactId>spring-boot-starter-webmvc-test</artifactId>
+            <scope>test</scope>
+        </dependency>
+    </dependencies>
+
+    <build>
+        <plugins>
+            <!-- Must stay before maven-antrun-plugin: it creates the runnable jar that sign-libraries reads -->
+            <plugin>
+                <groupId>org.springframework.boot</groupId>
+                <artifactId>spring-boot-maven-plugin</artifactId>
+            </plugin>
+            <plugin>
+                <groupId>org.apache.maven.plugins</groupId>
+                <artifactId>maven-antrun-plugin</artifactId>
+                <version>3.2.0</version>
+                <dependencies>
+                    <!-- For the tools in src/build/java only: not dependencies of the application -->
+                    <dependency>
+                        <groupId>com.networknt</groupId>
+                        <artifactId>json-schema-validator</artifactId>
+                        <version>${json-schema-validator.version}</version>
+                    </dependency>
+                    <dependency>
+                        <groupId>org.slf4j</groupId>
+                        <artifactId>slf4j-nop</artifactId>
+                        <version>${slf4j.version}</version>
+                    </dependency>
+                    <dependency>
+                        <groupId>org.bouncycastle</groupId>
+                        <artifactId>bcpkix-jdk18on</artifactId>
+                        <version>${bouncycastle.version}</version>
+                    </dependency>
+                </dependencies>
+                <executions>
+                    <execution>
+                        <!-- Validates catalog/genres.json and generates the Genre enum from it -->
+                        <id>generate-genres</id>
+                        <phase>generate-sources</phase>
+                        <goals>
+                            <goal>run</goal>
+                        </goals>
+                        <configuration>
+                            <target>
+                                <!-- The JDK runs the generator directly from its source file -->
+                                <exec executable="${java.home}/bin/java" resultproperty="genres.result" errorproperty="genres.error">
+                                    <arg value="-Dstderr.encoding=UTF-8"/>
+                                    <arg value="-cp"/>
+                                    <arg pathref="maven.plugin.classpath"/>
+                                    <arg file="${project.basedir}/src/build/java/GenreGenerator.java"/>
+                                    <arg file="${project.basedir}/catalog/genres.json"/>
+                                    <arg file="${project.basedir}/catalog/genres.schema.json"/>
+                                    <arg file="${genres.sources}/com/example/library/Genre.java"/>
+                                </exec>
+                                <fail message="${genres.error}">
+                                    <condition>
+                                        <not>
+                                            <equals arg1="${genres.result}" arg2="0"/>
+                                        </not>
+                                    </condition>
+                                </fail>
+                            </target>
+                        </configuration>
+                    </execution>
+                    <execution>
+                        <!-- Embeds the book icons, which Spring Boot serves from static/icons -->
+                        <id>fetch-icons</id>
+                        <phase>process-resources</phase>
+                        <goals>
+                            <goal>run</goal>
+                        </goals>
+                        <configuration>
+                            <target>
+                                <property name="icons.zip"
+                                          location="${project.build.directory}/downloads/bootstrap-icons-${bootstrap-icons.version}.zip"/>
+                                <property name="icons.dir" location="${project.build.outputDirectory}/static/icons"/>
+
+                                <!-- Without "clean", the archive already downloaded is checked and reused -->
+                                <mkdir dir="${project.build.directory}/downloads"/>
+                                <get src="https://github.com/twbs/icons/releases/download/v${bootstrap-icons.version}/bootstrap-icons-${bootstrap-icons.version}.zip"
+                                     dest="${icons.zip}" skipexisting="true" retries="3"/>
+                                <checksum file="${icons.zip}" algorithm="SHA-256" property="icons.sha256"/>
+                                <condition property="icons.invalid">
+                                    <not>
+                                        <equals arg1="${icons.sha256}" arg2="${bootstrap-icons.sha256}"/>
+                                    </not>
+                                </condition>
+                                <!-- Deleted so that the next build downloads it again -->
+                                <delete if:set="icons.invalid" file="${icons.zip}" xmlns:if="ant:if"/>
+                                <fail if="icons.invalid"
+                                      message="Wrong SHA-256 for ${icons.zip}: expected ${bootstrap-icons.sha256} but was ${icons.sha256}"/>
+
+                                <delete dir="${icons.dir}"/>
+                                <unzip src="${icons.zip}" dest="${icons.dir}">
+                                    <patternset includes="**/book*.svg"/>
+                                    <flattenmapper/>
+                                </unzip>
+
+                                <pathconvert property="icons.names" pathsep="&quot;,&quot;">
+                                    <sort>
+                                        <fileset dir="${icons.dir}" includes="*.svg"/>
+                                    </sort>
+                                    <flattenmapper/>
+                                </pathconvert>
+                                <echo file="${icons.dir}/index.json" encoding="UTF-8">["${icons.names}"]</echo>
+                            </target>
+                        </configuration>
+                    </execution>
+                    <execution>
+                        <!-- Writes libraries.json and its signature next to the runnable jar -->
+                        <id>sign-libraries</id>
+                        <phase>package</phase>
+                        <goals>
+                            <goal>run</goal>
+                        </goals>
+                        <configuration>
+                            <target>
+                                <exec executable="${java.home}/bin/java" resultproperty="signing.result" errorproperty="signing.error">
+                                    <arg value="-Dstderr.encoding=UTF-8"/>
+                                    <arg value="-cp"/>
+                                    <arg pathref="maven.plugin.classpath"/>
+                                    <arg file="${project.basedir}/src/build/java/LibrariesSigner.java"/>
+                                    <arg file="${project.build.directory}/${project.build.finalName}.jar"/>
+                                    <arg file="${project.basedir}/signing/key.pem"/>
+                                    <arg file="${project.basedir}/signing/certificate.pem"/>
+                                </exec>
+                                <fail message="${signing.error}">
+                                    <condition>
+                                        <not>
+                                            <equals arg1="${signing.result}" arg2="0"/>
+                                        </not>
+                                    </condition>
+                                </fail>
+                            </target>
+                        </configuration>
+                    </execution>
+                </executions>
+            </plugin>
+            <plugin>
+                <groupId>org.codehaus.mojo</groupId>
+                <artifactId>build-helper-maven-plugin</artifactId>
+                <executions>
+                    <execution>
+                        <id>add-genres-source</id>
+                        <phase>generate-sources</phase>
+                        <goals>
+                            <goal>add-source</goal>
+                        </goals>
+                        <configuration>
+                            <sources>
+                                <source>${genres.sources}</source>
+                            </sources>
+                        </configuration>
+                    </execution>
+                </executions>
+            </plugin>
+            <plugin>
+                <groupId>org.apache.maven.plugins</groupId>
+                <artifactId>maven-compiler-plugin</artifactId>
+                <configuration>
+                    <annotationProcessorPaths>
+                        <path>
+                            <groupId>org.mapstruct</groupId>
+                            <artifactId>mapstruct-processor</artifactId>
+                            <version>${mapstruct.version}</version>
+                        </path>
+                    </annotationProcessorPaths>
+                </configuration>
+            </plugin>
+        </plugins>
+    </build>
+</project>

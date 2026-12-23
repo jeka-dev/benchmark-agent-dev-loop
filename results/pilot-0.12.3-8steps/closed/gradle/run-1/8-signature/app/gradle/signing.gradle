@@ -1,0 +1,138 @@
+// Lists the libraries embedded in the runnable jar, and signs that list. Applied by build.gradle.
+
+import groovy.json.JsonOutput
+import java.security.MessageDigest
+import java.security.PrivateKey
+import java.util.zip.ZipFile
+import org.bouncycastle.cert.X509CertificateHolder
+import org.bouncycastle.cms.CMSProcessableByteArray
+import org.bouncycastle.cms.CMSSignedData
+import org.bouncycastle.cms.CMSSignedDataGenerator
+import org.bouncycastle.cms.jcajce.JcaSignerInfoGeneratorBuilder
+import org.bouncycastle.cms.jcajce.JcaSimpleSignerInfoVerifierBuilder
+import org.bouncycastle.jce.provider.BouncyCastleProvider
+import org.bouncycastle.openssl.PEMParser
+import org.bouncycastle.openssl.jcajce.JcaPEMKeyConverter
+import org.bouncycastle.openssl.jcajce.JceOpenSSLPKCS8DecryptorProviderBuilder
+import org.bouncycastle.operator.jcajce.JcaContentSignerBuilder
+import org.bouncycastle.operator.jcajce.JcaDigestCalculatorProviderBuilder
+import org.bouncycastle.pkcs.PKCS8EncryptedPrivateKeyInfo
+
+// Bouncy Castle is only on the classpath of this script: it never reaches the application or its jar.
+buildscript {
+    repositories {
+        mavenCentral()
+    }
+    dependencies {
+        classpath 'org.bouncycastle:bcpkix-jdk18on:1.87'
+    }
+}
+
+/** Writes the names and hashes of the libraries embedded in a jar, with a detached CMS signature next to it. */
+abstract class SignLibraries extends DefaultTask {
+
+    @InputFile
+    abstract RegularFileProperty getJar()
+
+    @InputFile
+    abstract RegularFileProperty getKeyFile()
+
+    @InputFile
+    abstract RegularFileProperty getCertificateFile()
+
+    /** Not an input, because Gradle would store its value on disk. */
+    @Internal
+    abstract Property<String> getPassword()
+
+    @OutputFile
+    abstract RegularFileProperty getListFile()
+
+    @OutputFile
+    abstract RegularFileProperty getSignatureFile()
+
+    private final BouncyCastleProvider provider = new BouncyCastleProvider()
+
+    SignLibraries() {
+        // Always run: Gradle does not know about the password, and a wrong one must fail every build.
+        outputs.upToDateWhen { false }
+    }
+
+    @TaskAction
+    void sign() {
+        // If anything fails below, do not leave the files of a previous jar next to the new one.
+        [listFile, signatureFile].each { it.get().asFile.delete() }
+
+        PrivateKey key = readKey()
+        X509CertificateHolder certificate = readPem(certificateFile.get().asFile, X509CertificateHolder)
+        byte[] list = (JsonOutput.prettyPrint(JsonOutput.toJson(embeddedLibraries())) + '\n').getBytes('UTF-8')
+        byte[] signature = signatureOf(list, key, certificate)
+
+        listFile.get().asFile.bytes = list
+        signatureFile.get().asFile.bytes = signature
+    }
+
+    private List<Map<String, String>> embeddedLibraries() {
+        new ZipFile(jar.get().asFile).withCloseable { archive ->
+            archive.entries().toList()
+                    .findAll { it.name.startsWith('BOOT-INF/lib/') && it.name.endsWith('.jar') }
+                    .collect { entry ->
+                        byte[] content = archive.getInputStream(entry).withCloseable { it.bytes }
+                        [file  : entry.name.substring(entry.name.lastIndexOf('/') + 1),
+                         sha256: MessageDigest.getInstance('SHA-256').digest(content).encodeHex().toString()]
+                    }
+                    .sort { it.file }
+        }
+    }
+
+    private byte[] signatureOf(byte[] content, PrivateKey key, X509CertificateHolder certificate) {
+        def digests = new JcaDigestCalculatorProviderBuilder().setProvider(provider).build()
+        def signer = new JcaContentSignerBuilder('SHA256withRSA').setProvider(provider).build(key)
+        def generator = new CMSSignedDataGenerator()
+        generator.addSignerInfoGenerator(new JcaSignerInfoGeneratorBuilder(digests).build(signer, certificate))
+        generator.addCertificate(certificate)
+        CMSSignedData signed = generator.generate(new CMSProcessableByteArray(content), false)
+
+        def verifier = new JcaSimpleSignerInfoVerifierBuilder().setProvider(provider).build(certificate)
+        if (!signed.signerInfos.signers.every { it.verify(verifier) }) {
+            throw new GradleException("${keyFile.get().asFile} is not the key of ${certificateFile.get().asFile}")
+        }
+        return signed.toASN1Structure().getEncoded('DER')
+    }
+
+    private PrivateKey readKey() {
+        File file = keyFile.get().asFile
+        PKCS8EncryptedPrivateKeyInfo encrypted = readPem(file, PKCS8EncryptedPrivateKeyInfo)
+        try {
+            def decryptor = new JceOpenSSLPKCS8DecryptorProviderBuilder().setProvider(provider)
+                    .build(password.get().toCharArray())
+            return new JcaPEMKeyConverter().setProvider(provider).getPrivateKey(encrypted.decryptPrivateKeyInfo(decryptor))
+        } catch (Exception e) {
+            throw new GradleException("Cannot decrypt $file: the password in SIGNING_PASSWORD is probably wrong", e)
+        }
+    }
+
+    private static <T> T readPem(File file, Class<T> type) {
+        Object content = file.withReader('US-ASCII') { new PEMParser(it).readObject() }
+        if (!type.isInstance(content)) {
+            throw new GradleException("$file does not contain the expected PEM object (${type.simpleName})")
+        }
+        return type.cast(content)
+    }
+}
+
+def bootJar = tasks.named('bootJar')
+
+def signLibraries = tasks.register('signLibraries', SignLibraries) {
+    description = 'Writes and signs the list of the libraries embedded in the runnable jar.'
+    jar = bootJar.flatMap { it.archiveFile }
+    keyFile = layout.projectDirectory.file('signing/key.pem')
+    certificateFile = layout.projectDirectory.file('signing/certificate.pem')
+    password = providers.environmentVariable('SIGNING_PASSWORD').orElse('library-demo')
+    listFile = bootJar.flatMap { it.destinationDirectory.file('libraries.json') }
+    signatureFile = bootJar.flatMap { it.destinationDirectory.file('libraries.json.p7s') }
+}
+
+// Whatever command builds the jar, the signed list comes with it.
+bootJar.configure {
+    finalizedBy signLibraries
+}

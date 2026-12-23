@@ -1,0 +1,124 @@
+// Generates the Genre enum from catalog/genres.json. Applied by build.gradle.
+
+import com.networknt.schema.SchemaRegistry
+import com.networknt.schema.SpecificationVersion
+import com.palantir.javapoet.JavaFile
+import com.palantir.javapoet.MethodSpec
+import com.palantir.javapoet.TypeSpec
+import javax.lang.model.element.Modifier
+import tools.jackson.core.JacksonException
+import tools.jackson.databind.JsonNode
+import tools.jackson.databind.json.JsonMapper
+
+// These libraries are only on the classpath of this script: they never reach the application or its jar.
+buildscript {
+    repositories {
+        mavenCentral()
+    }
+    dependencies {
+        classpath 'com.networknt:json-schema-validator:3.0.9'
+        classpath 'com.palantir.javapoet:javapoet:0.24.0'
+    }
+}
+
+/** Validates the genres against their JSON Schema, then generates an enum with one constant per genre. */
+abstract class GenerateGenres extends DefaultTask {
+
+    @InputFile
+    @PathSensitive(PathSensitivity.NONE)
+    abstract RegularFileProperty getGenresFile()
+
+    @InputFile
+    @PathSensitive(PathSensitivity.NONE)
+    abstract RegularFileProperty getSchemaFile()
+
+    @Input
+    abstract Property<String> getPackageName()
+
+    @OutputDirectory
+    abstract DirectoryProperty getOutputDirectory()
+
+    @TaskAction
+    void generate() {
+        JsonNode genres = parse(genresFile.get().asFile)
+        List<String> problems = validate(genres, parse(schemaFile.get().asFile))
+        if (problems) {
+            throw new GradleException("${genresFile.get().asFile} is not valid:\n" + problems.collect { "  - $it" }.join('\n'))
+        }
+        JavaFile.builder(packageName.get(), genreEnum(genres))
+                .skipJavaLangImports(true)
+                .indent('    ')
+                .build()
+                .writeTo(outputDirectory.get().asFile)
+    }
+
+    private static JsonNode parse(File file) {
+        try {
+            return JsonMapper.shared().readTree(file)
+        } catch (JacksonException e) {
+            throw new GradleException("$file is not valid JSON: ${e.message}", e)
+        }
+    }
+
+    private static List<String> validate(JsonNode genres, JsonNode schema) {
+        List<String> problems = SchemaRegistry.withDefaultDialect(SpecificationVersion.DRAFT_2020_12)
+                .getSchema(schema)
+                .validate(genres)
+                .collect { "${it.instanceLocation}: ${it.message}".toString() }
+        if (!problems) {
+            // The schema cannot express this: its uniqueItems only rejects genres that are entirely identical.
+            genres.toList().countBy { it.get('code').stringValue() }.each { code, count ->
+                if (count > 1) {
+                    problems << "the code $code is used by $count genres".toString()
+                }
+            }
+        }
+        return problems
+    }
+
+    private static TypeSpec genreEnum(JsonNode genres) {
+        TypeSpec.Builder type = TypeSpec.enumBuilder('Genre')
+                .addModifiers(Modifier.PUBLIC)
+                .addJavadoc('Generated from catalog/genres.json by the generateGenres task: do not edit.')
+        for (JsonNode genre : genres) {
+            type.addEnumConstant(genre.get('code').stringValue(), TypeSpec.anonymousClassBuilder(
+                    '$S, $L, $L, $L',
+                    genre.get('label').stringValue(),
+                    genre.get('shelf').intValue(),
+                    genre.has('restricted') && genre.get('restricted').booleanValue(),
+                    genre.has('minAge') ? genre.get('minAge').intValue() : null).build())
+        }
+
+        MethodSpec.Builder constructor = MethodSpec.constructorBuilder()
+        addProperty(type, constructor, String, 'label', 'getLabel', null)
+        addProperty(type, constructor, int, 'shelf', 'getShelf', null)
+        addProperty(type, constructor, boolean, 'restricted', 'isRestricted', null)
+        addProperty(type, constructor, Integer, 'minAge', 'getMinAge', 'Returns the minimum age, or null if there is none.')
+        return type.addMethod(constructor.build()).build()
+    }
+
+    private static void addProperty(
+            TypeSpec.Builder type, MethodSpec.Builder constructor, Class<?> javaType, String name, String getter, String doc) {
+        type.addField(javaType, name, Modifier.PRIVATE, Modifier.FINAL)
+        constructor.addParameter(javaType, name).addStatement('this.$N = $N', name, name)
+        MethodSpec.Builder method = MethodSpec.methodBuilder(getter)
+                .addModifiers(Modifier.PUBLIC)
+                .returns(javaType)
+                .addStatement('return $N', name)
+        if (doc) {
+            method.addJavadoc(doc)
+        }
+        type.addMethod(method.build())
+    }
+}
+
+def generateGenres = tasks.register('generateGenres', GenerateGenres) {
+    description = 'Validates catalog/genres.json and generates the Genre enum from it.'
+    genresFile = layout.projectDirectory.file('catalog/genres.json')
+    schemaFile = layout.projectDirectory.file('catalog/genres.schema.json')
+    packageName = 'com.example.library.genre'
+    outputDirectory = layout.buildDirectory.dir('generated/sources/genres')
+}
+
+// Makes the enum part of the application's sources, so compiling them runs the task first.
+sourceSets.main.java.srcDir(generateGenres)
