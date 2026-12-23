@@ -336,6 +336,8 @@ def run_agent(cfg, tool, series, out):
             app = d / "app"
             docker("cp", f"{agent}:/work/.", str(app))
             tests, acc = test_reports(app), accept(app, d, n)
+            if not tests["reports"]:  # e.g. the agent ran the tests in a copy, or cleaned after them
+                tests = rerun_tests(agent, tool, d)
             clean(app)
             ok = acc["accepted"] and tests["tests"] > 0 and not tests["failures"] and not stopped
             steps.append({"step": step, "success": ok, "seconds": round(seconds, 1), "stopped_by_limit": stopped,
@@ -352,6 +354,28 @@ def run_agent(cfg, tool, series, out):
     finally:
         docker("rm", "-f", agent, gw, check=False)
         docker("network", "rm", net, check=False)
+
+
+# In the project directory. The wrapper written by the agent, if any, else the installed tool.
+TEST_COMMANDS = {
+    "jeka": "if [ -x ./jeka ]; then ./jeka project: test; else jeka project: test; fi",
+    "maven": "if [ -x ./mvnw ]; then ./mvnw -B test; else mvn -B test; fi",
+    "gradle": "if [ -x ./gradlew ]; then ./gradlew test; else gradle test; fi",
+}
+
+
+def rerun_tests(agent, tool, out):
+    """Runs the tests in a copy of the project, in the agent's container, when they left no report. Not measured."""
+    copy = "/tmp/bench-tests"
+    r = docker("exec", agent, "timeout", "600", "bash", "-c",
+               f"rm -rf {copy} && cp -r /work {copy} && cd {copy} && {{ {TEST_COMMANDS[tool]}; }} 2>&1", check=False)
+    (out / "tests-rerun.txt").write_text(redact(r.stdout[-20000:]), encoding="utf-8")
+    reports = out / "tests-rerun"
+    docker("cp", f"{agent}:{copy}/.", str(reports), check=False)
+    tests = {**test_reports(reports), "rerun": True}
+    shutil.rmtree(reports, ignore_errors=True)
+    docker("exec", agent, "rm", "-rf", copy, check=False)
+    return tests
 
 
 def total(steps):

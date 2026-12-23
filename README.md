@@ -4,7 +4,9 @@ What does it really cost an AI agent, in tokens and in time, to create an applic
 tool? Protocol discussed in [jeka-dev/jeka#676](https://github.com/jeka-dev/jeka/issues/676).
 
 **No publishable results yet**: `results/pilot` is a first pilot, one run per tool and per series, limited to the creation
-of the application, and `results/pilot-loop` a second one, without the last step (custom task).
+of the application, and `results/pilot-loop` a second one, without the last step (custom task), and `results/pilot-loop-6*` the first ones with every step. In
+`pilot-loop-6-jeka-0.12.1`, the agent went back to the released 0.12.0, and one run is counted as failed by mistake: its
+tests ran in a copy of the project, where the harness didn't look.
 
 ## Protocol
 
