@@ -1,0 +1,123 @@
+import javax.inject.Inject
+
+plugins {
+    id 'java'
+    id 'org.springframework.boot' version '4.2.1'
+}
+
+group = 'com.example'
+version = '1.0.0'
+
+java {
+    toolchain {
+        languageVersion = JavaLanguageVersion.of(21)
+    }
+}
+
+repositories {
+    mavenCentral()
+}
+
+dependencies {
+    implementation platform(org.springframework.boot.gradle.plugin.SpringBootPlugin.BOM_COORDINATES)
+    implementation 'org.springframework.boot:spring-boot-starter-webmvc'
+    implementation 'org.springframework.boot:spring-boot-starter-data-jpa'
+    implementation 'org.springframework.boot:spring-boot-starter-validation'
+    implementation 'org.apache.commons:commons-csv:1.14.1'
+    implementation 'org.mapstruct:mapstruct:1.6.3'
+    annotationProcessor 'org.mapstruct:mapstruct-processor:1.6.3'
+    runtimeOnly 'com.h2database:h2'
+
+    testImplementation 'org.springframework.boot:spring-boot-starter-webmvc-test'
+    testRuntimeOnly 'org.junit.platform:junit-platform-launcher'
+}
+
+/** Downloads an icon archive, verifies it, and turns the selected icons plus an index into static web resources. */
+abstract class FetchIcons extends DefaultTask {
+
+    @Input
+    abstract Property<String> getUrl()
+
+    @Input
+    abstract Property<String> getSha256()
+
+    /** Only icons whose file name starts with this are kept. */
+    @Input
+    abstract Property<String> getNamePrefix()
+
+    /** A resource root: the files go to static/icons below it, which Spring Boot serves as /icons. */
+    @OutputDirectory
+    abstract DirectoryProperty getOutputDirectory()
+
+    @Inject
+    abstract FileSystemOperations getFiles()
+
+    @Inject
+    abstract ArchiveOperations getArchives()
+
+    @TaskAction
+    void fetch() {
+        File zip = new File(temporaryDir, 'icons.zip')
+        download(zip)
+        verify(zip)
+
+        files.sync {
+            from(archives.zipTree(zip)) {
+                include "**/${namePrefix.get()}*.svg"
+                eachFile { it.path = "static/icons/${it.name}" }
+            }
+            includeEmptyDirs = false
+            duplicatesStrategy = DuplicatesStrategy.FAIL
+            into outputDirectory
+        }
+
+        File icons = outputDirectory.dir('static/icons').get().asFile
+        List<String> names = (icons.list() ?: new String[0]).toList().sort()
+        if (names.empty) {
+            throw new GradleException("No icon starting with '${namePrefix.get()}' in ${url.get()}")
+        }
+        new File(icons, 'index.json').setText(groovy.json.JsonOutput.toJson(names), 'UTF-8')
+    }
+
+    private void download(File target) {
+        URLConnection connection = URI.create(url.get()).toURL().openConnection()
+        connection.connectTimeout = 30_000
+        connection.readTimeout = 30_000
+        connection.inputStream.withCloseable { input ->
+            target.withOutputStream { output -> output << input }
+        }
+    }
+
+    private void verify(File file) {
+        String actual = file.withInputStream { input ->
+            def digest = java.security.MessageDigest.getInstance('SHA-256')
+            input.eachByte(8192) { buffer, length -> digest.update(buffer, 0, length) }
+            digest.digest().encodeHex().toString()
+        }
+        if (!actual.equalsIgnoreCase(sha256.get())) {
+            file.delete()
+            throw new GradleException("SHA-256 mismatch for ${url.get()}: expected ${sha256.get()} but was ${actual}")
+        }
+    }
+}
+
+def fetchIcons = tasks.register('fetchIcons', FetchIcons) {
+    description = 'Downloads the book icons that are embedded in the jar.'
+    group = 'build'
+    url = 'https://github.com/twbs/icons/releases/download/v1.11.3/bootstrap-icons-1.11.3.zip'
+    sha256 = '100a3d6bd8484d52010b44fa81a2d5b5653f6ddffc20ed6eb346f6517ab64e4f'
+    namePrefix = 'book'
+    outputDirectory = layout.buildDirectory.dir('generated/resources/icons')
+}
+
+// Registering the task's output as resources makes every build of the jar (and the tests) run it first.
+sourceSets.main.resources.srcDir(fetchIcons)
+
+// Only produce the executable jar, not the additional "-plain" one.
+tasks.named('jar') {
+    enabled = false
+}
+
+tasks.named('test') {
+    useJUnitPlatform()
+}
