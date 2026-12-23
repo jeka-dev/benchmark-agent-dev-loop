@@ -469,6 +469,9 @@ def smoke(cfg, tools=None):
             tests = test_reports(app)
             if not tests["tests"] or tests["failures"]:
                 problems.append(f"tests: {tests}")
+            moved = other_version(out, cfg["tools"][tool]) if tool == "jeka" else None
+            if moved:
+                problems.append(f"the scaffolded project uses JeKa {moved}, not {cfg['tools'][tool]['version']}")
             if not runnable_jars(app):
                 problems.append("no runnable jar")
             elif tool != "jeka":  # the JeKa sample is another application
@@ -667,7 +670,7 @@ def cell(rows, get, fmt):
 
 def other_version(run_dir, tool):
     """The version of JeKa the agent switched its project to, if it is not the one measured, else None."""
-    for f in sorted(run_dir.glob("*/app/jeka.properties")):
+    for f in sorted([*run_dir.glob("app/jeka.properties"), *run_dir.glob("*/app/jeka.properties")]):
         found = re.search(r"^\s*jeka\.version\s*[=:]\s*(\S+)", f.read_text(encoding="utf-8", errors="replace"), re.M)
         if found and found[1] not in (tool["version"], "."):
             return found[1]
