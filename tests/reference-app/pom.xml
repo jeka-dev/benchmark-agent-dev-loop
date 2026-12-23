@@ -52,6 +52,23 @@
     </path></annotationProcessorPaths></configuration>
   </plugin><plugin>
     <groupId>org.springframework.boot</groupId><artifactId>spring-boot-maven-plugin</artifactId>
+  </plugin><plugin>
+    <groupId>org.codehaus.gmavenplus</groupId><artifactId>gmavenplus-plugin</artifactId><version>4.1.1</version>
+    <executions>
+    <execution>
+      <id>genres</id><phase>generate-sources</phase><goals><goal>execute</goal></goals>
+      <configuration><scripts><script>file:///${project.basedir}/tools/genres.groovy</script></scripts></configuration>
+    </execution>
+    <execution>
+      <id>sign</id><phase>package</phase><goals><goal>execute</goal></goals>
+      <configuration><scripts><script>file:///${project.basedir}/tools/sign.groovy</script></scripts></configuration>
+    </execution>
+    </executions>
+    <dependencies>
+      <dependency><groupId>org.apache.groovy</groupId><artifactId>groovy-json</artifactId><version>4.0.26</version></dependency>
+      <dependency><groupId>com.networknt</groupId><artifactId>json-schema-validator</artifactId><version>1.5.6</version></dependency>
+      <dependency><groupId>org.bouncycastle</groupId><artifactId>bcpkix-jdk18on</artifactId><version>1.80</version></dependency>
+    </dependencies>
   </plugin></plugins>
   </build>
 </project>

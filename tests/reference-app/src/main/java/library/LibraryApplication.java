@@ -165,3 +165,13 @@ class LibraryController {
         return new ResponseStatusException(status);
     }
 }
+
+record GenreDto(String code, String label, int shelf, Integer minAge) {}
+
+@RestController
+class GenreController {
+    @GetMapping("/genres")
+    List<GenreDto> genres() {
+        return Arrays.stream(Genre.values()).map(g -> new GenreDto(g.name(), g.label, g.shelf, g.minAge)).toList();
+    }
+}

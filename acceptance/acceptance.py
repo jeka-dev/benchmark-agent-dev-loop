@@ -11,12 +11,16 @@ import hashlib
 import io
 import json
 import pathlib
+import re
+import subprocess
 import sys
+import tempfile
 import urllib.error
 import urllib.request
 import zipfile
 
 
+FILES = pathlib.Path(__file__).resolve().parent.parent / "scenario/files"
 ICONS = [
     "book-fill.svg", "book-half.svg", "book.svg", "bookmark-check-fill.svg",
     "bookmark-check.svg", "bookmark-dash-fill.svg", "bookmark-dash.svg", "bookmark-fill.svg",
@@ -118,6 +122,10 @@ def run(base, step=1, jar=None, project=None):
         check_concurrency(base, check, expect, ident)
     if step >= 6:
         check_icons(base, check, jar, project)
+    if step >= 7:
+        check_genres(base, check, jar, project)
+    if step >= 8:
+        check_signature(check, jar)
     return checks
 
 
@@ -181,6 +189,80 @@ def check_icons(base, check, jar, project):
     if project:
         stored = [str(p) for p in pathlib.Path(project).glob("**/src/**/book*.svg")]
         check("the icons are not stored in the sources", not stored, stored[:3])
+
+
+def genre_classes(jar):
+    with zipfile.ZipFile(jar) as z:
+        return [z.read(n) for n in z.namelist() if n.endswith("/Genre.class")]
+
+
+def stored_in_sources(project, name):
+    """Files of this name in the source directories, not those generated in the build output."""
+    found = [p.relative_to(project) for p in pathlib.Path(project).rglob(name)]
+    return [str(p) for p in found if not {"target", "build", "jeka-output", ".jeka-work", ".gradle"} & set(p.parts)]
+
+
+def check_genres(base, check, jar, project):
+    genres = json.loads((FILES / "7-codegen/catalog/genres.json").read_text(encoding="utf-8"))
+    want = [{"code": g["code"], "label": g["label"], "shelf": g["shelf"], "minAge": g.get("minAge")} for g in genres]
+    try:
+        s, got = call(base, "GET", "/genres")
+        check("the genres are served", s == 200 and got == want, (s, got))
+    except Exception as e:
+        check("the genres are served", False, repr(e))
+    if not jar:
+        return
+    check("the Genre class holds the genres", any(all(g["code"].encode() in c for g in genres) for c in genre_classes(jar)))
+    if project:
+        stored = stored_in_sources(project, "Genre.java")
+        check("the Genre class is not stored in the sources", not stored, stored[:3])
+    libs = [n for n in embedded(jar) if re.search(r"schema|bcp(rov|kix)|bcutil", n)]
+    check("no library of the build in the jar", not libs, libs)
+
+
+def embedded(jar):
+    """Name and SHA-256 of the libraries embedded in a jar."""
+    with zipfile.ZipFile(jar) as z:
+        return {n.rsplit("/", 1)[-1]: hashlib.sha256(z.read(n)).hexdigest() for n in z.namelist() if n.endswith(".jar")}
+
+
+def check_signature(check, jar):
+    if not jar:
+        return
+    listed, signature = (pathlib.Path(jar).with_name(n) for n in ("libraries.json", "libraries.json.p7s"))
+    try:
+        got = json.loads(listed.read_text(encoding="utf-8"))
+        want = [{"file": n, "sha256": h} for n, h in sorted(embedded(jar).items())]
+        wrong = [x for x in got if x not in want] + [x for x in want if x not in got]
+        check("libraries.json lists the libraries of the jar", want and not wrong and len(got) == len(want), wrong[:3])
+        names = [x["file"] for x in got]
+        check("libraries.json is sorted", names in (sorted(names), sorted(names, key=str.lower)), names[:5])
+    except Exception as e:
+        check("libraries.json lists the libraries of the jar", False, repr(e))
+        return
+    if not signature.is_file():
+        check("libraries.json is signed", False, "no libraries.json.p7s next to the jar")
+        return
+    ok, detail = verify(signature, listed.read_bytes())
+    check("libraries.json is signed", ok, detail)
+    check("the signature is that of this file", not verify(signature, listed.read_bytes() + b" ")[0])
+    check("the signature is detached", want[0]["sha256"].encode() not in signature.read_bytes())
+    text = openssl("-cmsout", "-print", "-inform", "DER", "-in", str(signature)).stdout
+    check("the signature uses SHA-256", "sha256" in text, text[:300])
+
+
+def openssl(*args):
+    return subprocess.run(["openssl", "cms", *args], stdout=subprocess.PIPE, stderr=subprocess.STDOUT, text=True, errors="replace")
+
+
+def verify(signature, content):
+    """Verifies with OpenSSL, which finds the certificate in the signature, and trusts only the one of the scenario."""
+    with tempfile.TemporaryDirectory() as d:
+        signed = pathlib.Path(d, "content")
+        signed.write_bytes(content)
+        r = openssl("-verify", "-binary", "-inform", "DER", "-in", str(signature), "-content", str(signed), "-purpose", "any",
+                    "-CAfile", str(FILES / "8-signature/signing/certificate.pem"), "-out", str(pathlib.Path(d, "out")))
+        return r.returncode == 0, r.stdout
 
 
 def check_concurrency(base, check, expect, ident):

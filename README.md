@@ -12,7 +12,7 @@ tests ran in a copy of the project, where the harness didn't look.
 
 - **Naive agent**: Claude Code, headless, in a new container and an empty directory. No `CLAUDE.md`, memory, skills, MCP
   servers, hooks or user configuration. Model, effort, Claude Code and tool versions are pinned in `config.json`.
-- **One session of six steps**, in the same container. The agent doesn't know the next steps, and keeps what it learned:
+- **One session of eight steps**, in the same container. The agent doesn't know the next steps, and keeps what it learned:
 
   | Step | What it exercises |
   |---|---|
@@ -22,6 +22,11 @@ tests ran in a copy of the project, where the harness didn't look.
   | [MapStruct](scenario/4-mapstruct.md) | annotation processor in the build |
   | [Concurrency](scenario/5-concurrency.md) bug report | reproduce, debug |
   | [Custom task](scenario/6-custom-build.md): fetch, check and embed resources | build logic that no plugin provides as is |
+  | [Generated code](scenario/7-codegen.md) from a JSON file checked by its schema | custom task before the compilation, with libraries |
+  | [Signature](scenario/8-signature.md) of the list of embedded libraries | custom task after the jar, with libraries |
+
+  Before the last two steps, the harness adds the files of [scenario/files](scenario/files) to the project. The private key
+  is a demo one, made for this benchmark: its password is in the prompt.
 
 - **Same prompts** for every tool: only its name changes, in the first one. No hint on how to use the tool.
 - **Two series**, reported separately. *Web closed*: only the hosts that builds need are reachable. *Web open*: the agent
@@ -31,7 +36,9 @@ tests ran in a copy of the project, where the harness didn't look.
 - **5 runs per tool and per series**, in random order by rounds.
 - **Limit per run**, all steps together, in time and tokens. The values in `config.json` are provisional: set them after a pilot.
 - **Success**: after every step, the agent's tests pass, and the [external acceptance test](acceptance/acceptance.py) passes
-  on the jar. It checks again what the previous steps asked. The agent never sees it.
+  on the jar. It checks again what the previous steps asked. The agent never sees it. After the last two steps,
+  the project is also built again in a copy, with a genre added, with invalid genres, and with a wrong password. The signature
+  is verified with OpenSSL.
 
 ## Run it
 
@@ -49,7 +56,7 @@ A campaign can be stopped and restarted: finished runs are kept. It refuses to m
 run `result.json`, the network log, and for each step the transcript and the sources written by the agent.
 
 Check the harness without tokens: `python3 -m unittest discover tests`, then `./bench.py build` and `./bench.py smoke`, which
-runs a real build with each tool through the closed network. The *Check* workflow does it on every push.
+builds a reference application with each tool through the closed network, and runs every acceptance check on it. The *Check* workflow does it on every push.
 
 ### On GitHub Actions
 
@@ -82,4 +89,7 @@ Shared runners vary in speed: compare tokens with confidence, times with caution
 - In the *web closed* series, `github.com` stays reachable, since the JDK and the Gradle wrapper are downloaded from it.
   An agent could read documentation there: the report lists the runs that name an outside URL in a shell command.
 - The agent starts JeKa with a model that knows Maven and Gradle far better. This is part of what is measured.
+- **Three steps of eight are custom build logic**, which JeKa, where a build is Java code, is made for, and probably Gradle
+  too, more than Maven. These are real needs, but not the everyday life of every project: read the results step by step, not
+  only the total.
 - The steps are small and the application too: a large code base, or a multi-module build, is not covered.

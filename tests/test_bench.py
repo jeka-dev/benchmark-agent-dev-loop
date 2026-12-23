@@ -3,9 +3,11 @@ import asyncio
 import json
 import os
 import pathlib
+import subprocess
 import sys
 import tempfile
 import unittest
+import zipfile
 
 ROOT = pathlib.Path(__file__).resolve().parent.parent
 sys.path.insert(0, str(ROOT))
@@ -77,6 +79,49 @@ class OtherVersion(unittest.TestCase):
                 app.mkdir(parents=True)
                 (app / "jeka.properties").write_text("a=b\n" + line + "\n")
                 self.assertEqual(expected, bench.other_version(pathlib.Path(d), {"version": "master-SNAPSHOT"}), line)
+
+
+class Signature(unittest.TestCase):
+    """The acceptance test of the last step, on a list signed by OpenSSL."""
+    def failures(self, change=lambda libs: libs, password="library-demo", after=b"", nodetach=False):
+        keys = ROOT / "scenario/files/8-signature/signing"
+        with tempfile.TemporaryDirectory() as d:
+            d = pathlib.Path(d)
+            with zipfile.ZipFile(d / "app.jar", "w") as z:
+                z.writestr("BOOT-INF/lib/b.jar", b"b")
+                z.writestr("BOOT-INF/lib/a.jar", b"a")
+            libs = [{"file": n, "sha256": h} for n, h in sorted(bench.acceptance.embedded(d / "app.jar").items())]
+            listed = d / "libraries.json"
+            listed.write_text(json.dumps(change(libs)))
+            subprocess.run(["openssl", "cms", "-sign", "-binary", "-in", listed, "-signer", keys / "certificate.pem", "-inkey",
+                            keys / "key.pem", "-passin", "pass:" + password, "-md", "sha256", "-outform", "DER",
+                            "-out", d / "libraries.json.p7s", *(["-nodetach"] if nodetach else [])], check=True)
+            listed.write_bytes(listed.read_bytes() + after)
+            found = []
+            bench.acceptance.check_signature(lambda name, ok, detail="": ok or found.append(name), d / "app.jar")
+            return found
+
+    def test_accepted(self):
+        self.assertEqual([], self.failures())
+
+    def test_refused(self):
+        self.assertEqual(["libraries.json lists the libraries of the jar"], self.failures(lambda libs: libs[:1]))
+        self.assertEqual(["libraries.json is sorted"], self.failures(lambda libs: libs[::-1]))
+        self.assertEqual(["libraries.json is signed"], self.failures(after=b"\n"))
+        self.assertIn("the signature is detached", self.failures(nodetach=True))
+
+
+class Genres(unittest.TestCase):
+    def test_not_stored_in_the_sources(self):
+        with tempfile.TemporaryDirectory() as d:
+            for p in ("target/generated-sources/Genre.java", "build/generated/src/Genre.java", "src/main/java/app/Genre.java"):
+                f = pathlib.Path(d, p)
+                f.parent.mkdir(parents=True)
+                f.touch()
+            self.assertEqual(["src/main/java/app/Genre.java"], bench.acceptance.stored_in_sources(d, "Genre.java"))
+
+    def test_variants_break_the_schema_only(self):
+        self.assertEqual([True, False, False], [valid for _, _, valid in bench.genre_variants()])
 
 
 class Plan(unittest.TestCase):

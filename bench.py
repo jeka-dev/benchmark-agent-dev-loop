@@ -9,9 +9,11 @@
 Needs Docker and Python 3.9+, and ANTHROPIC_API_KEY or CLAUDE_CODE_OAUTH_TOKEN in the environment.
 """
 import argparse
+import base64
 import collections
 import csv
 import datetime
+import hashlib
 import json
 import os
 import pathlib
@@ -322,6 +324,7 @@ def run_agent(cfg, tool, series, out):
         for n, step in enumerate(STEPS, 1):
             d = out / step
             d.mkdir()
+            supply(agent, "/work", ROOT / "scenario/files" / step)
             start = time.time()
             events, seconds, stopped = run_step(
                 cfg, ["docker", "exec", agent, *claude_command(cfg, series, prompt_for(cfg, tool, step), session, n == 1)],
@@ -336,6 +339,7 @@ def run_agent(cfg, tool, series, out):
             app = d / "app"
             docker("cp", f"{agent}:/work/.", str(app))
             tests, acc = test_reports(app), accept(app, d, n)
+            add_checks(acc, build_checks(agent, tool, d, n))
             if not tests["reports"]:  # e.g. the agent ran the tests in a copy, or cleaned after them
                 tests = rerun_tests(agent, tool, d)
             clean(app)
@@ -378,6 +382,72 @@ def rerun_tests(agent, tool, out):
     return tests
 
 
+def supply(box, target, source):
+    """Copies the content of a directory into a container, as its user. Does nothing when there is no such directory."""
+    names = sorted(p.name for p in source.iterdir()) if source.is_dir() else []
+    if names:
+        tar = subprocess.run(["tar", "c", "-C", str(source), *names], check=True, stdout=subprocess.PIPE).stdout
+        subprocess.run(["docker", "exec", "-i", box, "bash", "-c", f"mkdir -p {target} && tar x --no-same-owner -C {target}"],
+                       input=tar, check=True)
+
+
+# Without the tests: those of the agent may rightly expect the genres of the original file.
+PACK_COMMANDS = {
+    "jeka": "if [ -x ./jeka ]; then ./jeka project: pack; else jeka project: pack; fi",
+    "maven": "if [ -x ./mvnw ]; then ./mvnw -B -DskipTests package; else mvn -B -DskipTests package; fi",
+    "gradle": "if [ -x ./gradlew ]; then ./gradlew assemble; else gradle assemble; fi",
+}
+
+
+def genre_variants():
+    """Changes made to genres.json: name, content, whether the build must succeed."""
+    genres = json.loads((ROOT / "scenario/files/7-codegen/catalog/genres.json").read_text(encoding="utf-8"))
+    travel = {"code": "TRAVEL", "label": "Travel", "shelf": 9}
+    return [("a genre added to the file is built in", genres + [travel], True),
+            ("a shelf out of range fails the build", genres + [{**travel, "shelf": 41}], False),
+            ("a restricted genre without age fails the build", genres + [{**travel, "restricted": True}], False)]
+
+
+def build_checks(agent, tool, out, step):
+    """Builds a copy of the project with other inputs, in the agent's container. Not measured."""
+    if step < 7:
+        return []
+    copy, checks, logs = "/tmp/bench-build", [], []
+
+    def build(name, setup, env=()):
+        r = docker("exec", "-i", *env, agent, "timeout", "600", "bash", "-c",
+                   f"rm -rf {copy} && cp -r /work {copy} && cd {copy} && rm -rf target build jeka-output && {setup} "
+                   f"&& touch /tmp/bench-ready && {{ {PACK_COMMANDS[tool]}; }} 2>&1", check=False)
+        ready = docker("exec", agent, "rm", "/tmp/bench-ready", check=False).returncode == 0
+        logs.append(f"===== {name}: exit code {r.returncode}\n{r.stdout[-6000:]}")
+        return ready, r.returncode, r.stdout[-300:]
+
+    for name, genres, valid in genre_variants():
+        text = base64.b64encode(json.dumps(genres, indent=2).encode()).decode()
+        ready, code, end = build(name, f"echo {text} | base64 -d > catalog/genres.json")
+        ok = ready and (code == 0) == valid and code != 124
+        if ok and valid:
+            built = pathlib.Path(tempfile.mkdtemp())
+            docker("cp", f"{agent}:{copy}/.", str(built), check=False)
+            ok = any(b"TRAVEL" in c for jar in runnable_jars(built)[:1] for c in acceptance.genre_classes(jar))
+            end = "TRAVEL is not in the Genre class of the jar"
+            shutil.rmtree(built, ignore_errors=True)
+        checks.append({"name": name, "ok": ok, "detail": "" if ok else f"exit code {code}: {end}"})
+    if step >= 8:
+        name = "a wrong password fails the build"
+        ready, code, end = build(name, "true", ("-e", "SIGNING_PASSWORD=wrong"))
+        ok = ready and code not in (0, 124)
+        checks.append({"name": name, "ok": ok, "detail": "" if ok else f"exit code {code}: {end}"})
+    docker("exec", agent, "rm", "-rf", copy, check=False)
+    (out / "build-checks.txt").write_text(redact("\n".join(logs)), encoding="utf-8")
+    return checks
+
+
+def add_checks(acc, checks):
+    acc["checks"] += checks
+    acc["accepted"] = acc["accepted"] and all(c["ok"] for c in checks)
+
+
 def total(steps):
     """Metrics of a run: the sum of its steps."""
     add = lambda k: sum(s[k] or 0 for s in steps)
@@ -398,6 +468,13 @@ def total(steps):
 # ---------------------------------------------------------------- smoke test
 
 GRADLE_BUILD = """
+buildscript {
+  repositories { mavenCentral() }
+  dependencies {
+    classpath 'com.networknt:json-schema-validator:1.5.6'
+    classpath 'org.bouncycastle:bcpkix-jdk18on:1.80'
+  }
+}
 plugins { id 'java'; id 'org.springframework.boot' version '4.2.1'; id 'io.spring.dependency-management' version '1.1.7' }
 repositories { mavenCentral() }
 dependencies {
@@ -433,13 +510,27 @@ def icons = tasks.register('icons') {
   }
 }
 sourceSets.main.resources.srcDir icons
+def script = { name, vars ->
+  new GroovyShell(buildscript.classLoader, new Binding(vars + [projectDir: projectDir])).evaluate(file("tools/$name"))
+}
+def genres = tasks.register('genres') {
+  def dir = layout.buildDirectory.dir('genres')
+  inputs.dir 'catalog'
+  outputs.dir dir
+  doLast { script('genres.groovy', [outDir: dir.get().asFile.path]) }
+}
+sourceSets.main.java.srcDir genres
+bootJar.doLast { script('sign.groovy', [jarPath: archiveFile.get().asFile.path]) }
+bootJar.outputs.upToDateWhen { false }
 """
 SMOKE = {
     "maven": "mvn -B -q package",
     "gradle": f"rm pom.xml && cat > build.gradle <<'EOF'{GRADLE_BUILD}EOF\n"
               "echo \"rootProject.name = 'app'\" > settings.gradle && gradle -q wrapper && ./gradlew -q build",
-    "jeka": "rm -rf pom.xml src && jeka -cp=dev.jeka:springboot-plugin springboot: project: scaffold && "
-            "sed -i 's/^jeka.java.version=.*/jeka.java.version=21/' jeka.properties && jeka project: test pack",
+    # The reference application, in a project scaffolded by JeKa, whose version is checked
+    "jeka": "mkdir /tmp/ref && mv pom.xml src tools /tmp/ref && jeka -cp=dev.jeka:springboot-plugin springboot: project: scaffold && "
+            "sed -i 's/^jeka.java.version=.*/jeka.java.version=21/' jeka.properties && rm -rf src jeka-src && "
+            "mv /tmp/ref/src . && cp -r /tmp/ref-jeka/. . && jeka project: test pack",
 }
 
 
@@ -454,12 +545,14 @@ def smoke(cfg, tools=None):
         try:
             ip = start_gateway(cfg, gw, net, True)
             hosts = [a for h in cfg["allowed_hosts"] for a in ("--add-host", f"{h}:{ip}")]
-            script = "set -e; tar x; if curl -s -m 5 -o /dev/null https://jeka.dev; then echo The web is not closed; exit 9; fi; claude --version\n" + \
+            script = "set -e; if curl -s -m 5 -o /dev/null https://jeka.dev; then echo The web is not closed; exit 9; fi; claude --version\n" + \
                 ("jeka --help | grep -e --llms; jeka --llms | grep '^# JeKa'\n" if cfg["tools"][tool].get("ref") else "") + SMOKE[tool]
-            tar = subprocess.run(["tar", "c", "-C", str(ROOT / "tests/reference-app"), "pom.xml", "src"],
-                                 check=True, stdout=subprocess.PIPE).stdout
-            r = subprocess.run(["docker", "run", "-i", "--name", box, "--network", net, *hosts, image(tool),
-                                "bash", "-c", script], input=tar, stdout=subprocess.PIPE, stderr=subprocess.STDOUT)
+            docker("run", "-d", "--init", "--name", box, "--network", net, *hosts, image(tool), "sleep", "infinity")
+            supply(box, "/work", ROOT / "tests/reference-app")
+            supply(box, "/tmp/ref-jeka", ROOT / "tests/reference-jeka")
+            for step in STEPS:
+                supply(box, "/work", ROOT / "scenario/files" / step)
+            r = subprocess.run(["docker", "exec", box, "bash", "-c", script], stdout=subprocess.PIPE, stderr=subprocess.STDOUT)
             if r.returncode:
                 problems.append("build failed:\n" + r.stdout.decode("utf-8", "replace")[-5000:])
             app = out / "app"
@@ -474,10 +567,13 @@ def smoke(cfg, tools=None):
                 problems.append(f"the scaffolded project uses JeKa {moved}, not {cfg['tools'][tool]['version']}")
             if not runnable_jars(app):
                 problems.append("no runnable jar")
-            elif tool != "jeka":  # the JeKa sample is another application
+            else:
                 acc = accept(app, out, len(STEPS))
+                add_checks(acc, build_checks(box, tool, out, len(STEPS)))
                 if not acc["accepted"]:
-                    problems.append(f"acceptance: {acc}")
+                    wrong = [c for c in acc["checks"] if not c["ok"]]
+                    problems.append(f"acceptance: {acc['reason']} {wrong}")
+                print(f"{tool}: {len(acc['checks'])} checks", flush=True)
             if '"bytes"' not in log:
                 problems.append("no traffic seen by the gateway")
             refused = sorted({x["refused"] or "?" for x in map(json.loads, log.splitlines()) if "refused" in x})
@@ -575,7 +671,9 @@ def clean(app):
 
 def manifest(cfg):
     keys = ("model", "effort", "claude_code_version", "tools", "java_version", "limits", "allowed_hosts", "seed")
-    return {**{k: cfg[k] for k in keys}, "steps": {s: prompt_for(cfg, next(iter(cfg["tools"])), s) for s in STEPS}}
+    return {**{k: cfg[k] for k in keys}, "steps": {s: prompt_for(cfg, next(iter(cfg["tools"])), s) for s in STEPS},
+            "files": {str(p.relative_to(ROOT / "scenario/files")): hashlib.sha256(p.read_bytes()).hexdigest()
+                      for p in sorted((ROOT / "scenario/files").rglob("*")) if p.is_file()}}
 
 
 def plan(cfg, runs, series, tools):
