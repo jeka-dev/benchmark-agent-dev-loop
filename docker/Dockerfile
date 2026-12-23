@@ -46,13 +46,16 @@ COPY --from=jeka-build /src/core/jeka-output/distrib /opt/jeka
 COPY --from=jeka-build --chown=node:node /tmp/jeka-home/maven-publish-dir /home/node/.jeka/maven-publish-dir
 COPY --from=jeka-build --chown=node:node /src/core/jeka-output/distrib /home/node/.jeka/cache/distributions/${TOOL_VERSION}
 USER root
-RUN chown node:node /home/node/.jeka /home/node/.jeka/cache /home/node/.jeka/cache/distributions
+# Else the scaffold writes the last version released on Maven Central in jeka.properties
+RUN echo "@project.scaffold.jekaVersion=${TOOL_VERSION}" > /home/node/.jeka/global.properties \
+ && chown node:node /home/node/.jeka /home/node/.jeka/global.properties /home/node/.jeka/cache /home/node/.jeka/cache/distributions
 ENV PATH=/opt/jeka/bin:$PATH
 USER node
 
 # JeKa published as a snapshot: the build fails if JeKa or its Spring Boot plugin doesn't come from the commit JEKA_REF.
 # The agent gets it as a user would: the plugins are downloaded from the snapshot repository, set in global.properties.
-# Snapshots come first: with Maven Central first, the scaffold writes the last released version in jeka.properties.
+# Maven Central comes first: JeKa downloads its released versions from the first repository. The scaffold would then write
+# the last released version in jeka.properties: its version is set.
 FROM base AS jeka-snapshot
 ARG TOOL_VERSION
 ARG JEKA_REF
@@ -61,7 +64,7 @@ COPY fetch_snapshot.sh /tmp/fetch_snapshot.sh
 USER root
 RUN bash /tmp/fetch_snapshot.sh "$SNAPSHOTS" "$TOOL_VERSION" "$JEKA_REF" /opt/jeka && rm /tmp/fetch_snapshot.sh \
  && mkdir -p /home/node/.jeka/cache/distributions && cp -r /opt/jeka /home/node/.jeka/cache/distributions/${TOOL_VERSION} \
- && echo "jeka.repos.download=$SNAPSHOTS, mavenCentral" > /home/node/.jeka/global.properties \
+ && printf '%s\n' "jeka.repos.download=mavenCentral, $SNAPSHOTS" "@project.scaffold.jekaVersion=${TOOL_VERSION}" > /home/node/.jeka/global.properties \
  && chown -R node:node /home/node/.jeka
 ENV PATH=/opt/jeka/bin:$PATH
 USER node
