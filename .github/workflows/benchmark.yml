@@ -19,6 +19,12 @@ on:
         type: choice
         options: [jeka maven gradle, jeka]
         default: jeka maven gradle
+      series:
+        description: Series to run
+        required: true
+        type: choice
+        options: [closed open, closed, open]
+        default: closed open
       jeka_source:
         description: JeKa built from the commit in config.json, instead of the released version
         type: boolean
@@ -62,8 +68,9 @@ jobs:
         env:
           RUNS: ${{ inputs.runs }}
           TOOLS: ${{ inputs.tools }}
+          SERIES: ${{ inputs.series }}
         run: |
-          matrix=$(./bench.py $JEKA_SOURCE plan --campaign "$CAMPAIGN" --runs "$RUNS" --tools $TOOLS)
+          matrix=$(./bench.py $JEKA_SOURCE plan --campaign "$CAMPAIGN" --runs "$RUNS" --tools $TOOLS --series $SERIES)
           echo "$matrix"
           echo "matrix=$matrix" >> "$GITHUB_OUTPUT"
 
