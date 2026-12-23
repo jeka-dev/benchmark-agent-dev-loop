@@ -1,0 +1,30 @@
+package com.example.library.book;
+
+import static org.assertj.core.api.Assertions.assertThat;
+
+import java.util.List;
+import org.junit.jupiter.api.Test;
+import org.mapstruct.factory.Mappers;
+import org.springframework.test.util.ReflectionTestUtils;
+
+class BookMapperTest {
+
+    private final BookMapper mapper = Mappers.getMapper(BookMapper.class);
+
+    @Test
+    void mapsBooks() {
+        Book dune = book(1L, "Dune", "Frank Herbert");
+        Book emma = book(2L, "Emma", "Jane Austen");
+        emma.setAvailable(false);
+
+        assertThat(mapper.toResponses(List.of(dune, emma))).containsExactly(
+                new BookResponse(1L, "Dune", "Frank Herbert", true),
+                new BookResponse(2L, "Emma", "Jane Austen", false));
+    }
+
+    private static Book book(long id, String title, String author) {
+        Book book = new Book(title, author);
+        ReflectionTestUtils.setField(book, "id", id);
+        return book;
+    }
+}

@@ -1,0 +1,7 @@
+package com.example.library;
+
+import jakarta.validation.constraints.NotBlank;
+import jakarta.validation.constraints.Size;
+
+record LoanRequest(@NotBlank @Size(max = 255) String borrower) {
+}
