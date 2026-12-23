@@ -665,12 +665,24 @@ def cell(rows, get, fmt):
     return f"{fmt.format(statistics.median(v))} ({fmt.format(min(v))} – {fmt.format(max(v))})"
 
 
+def other_version(run_dir, tool):
+    """The version of JeKa the agent switched its project to, if it is not the one measured, else None."""
+    for f in sorted(run_dir.glob("*/app/jeka.properties")):
+        found = re.search(r"^\s*jeka\.version\s*[=:]\s*(\S+)", f.read_text(encoding="utf-8", errors="replace"), re.M)
+        if found and found[1] not in (tool["version"], "."):
+            return found[1]
+    return None
+
+
 def report(cfg, args):
     camp = ROOT / "results" / args.campaign
     info = json.loads((camp / "campaign.json").read_text(encoding="utf-8"))
     m = info["manifest"]
     rows = [json.loads(p.read_text(encoding="utf-8")) for p in sorted(camp.glob("*/*/run-*/result.json"))]
     tools = list(m["tools"])
+    for r in rows:
+        r["other_version"] = other_version(camp / r["series"] / r["tool"] / f"run-{r['run']}", m["tools"][r["tool"]]) \
+            if r["tool"] == "jeka" else None
     md = [f"# Campaign {args.campaign}", "",
           f"- Model: `{m['model']}`, effort `{m['effort']}`; Claude Code {m['claude_code_version']}",
           "- Tools: " + ", ".join(f"{t['label']} {t['version']}" + (f" ({'snapshot of' if t.get('snapshot') else 'built from'} commit {t['ref'][:8]})" if t.get("ref") else "") for t in m["tools"].values()) + f"; Java {m['java_version']}",
@@ -684,10 +696,10 @@ def report(cfg, args):
         sub = {t: [r for r in rows if r["series"] == s and r["tool"] == t] for t in tools}
         if not any(sub.values()):
             continue
-        good = {t: [r for r in sub[t] if r["success"]] for t in tools}
+        good = {t: [r for r in sub[t] if r["success"] and not r["other_version"]] for t in tools}
         md += ["", f"## Web {s}", "", "| | " + " | ".join(m["tools"][t]["label"] for t in tools) + " |",
                "|---|" + "---:|" * len(tools),
-               "| Successful runs | " + " | ".join(f"{len(good[t])} / {len(sub[t])}" for t in tools) + " |",
+               "| Successful runs | " + " | ".join(f"{sum(r['success'] for r in sub[t])} / {len(sub[t])}" for t in tools) + " |",
                "| Stopped by the limit | " + " | ".join(str(sum(bool(r["stopped_by_limit"]) for r in sub[t])) for t in tools) + " |"]
         for label, get, fmt in METRICS:
             md.append(f"| {label} | " + " | ".join(cell(good[t], get, fmt) for t in tools) + " |")
@@ -711,6 +723,10 @@ def report(cfg, args):
                 cells.append("${:,.2f}, {:,.0f} tokens, {:,.0f} s, {:,.0f} builds, {:,.0f} failed".format(
                     *map(statistics.median, zip(*v))) if v else "n/a")
             md.append(f"| {name} | " + " | ".join(cells) + " |")
+        moved = [r for t in tools for r in sub[t] if r["other_version"]]
+        if moved:
+            md += ["", "Runs left out of the figures above: the agent switched its project to another version of the tool:", ""]
+            md += [f"- {r['tool']} run {r['run']}: {r['other_version']}" for r in moved]
         failed = [r for t in tools for r in sub[t] if not r["success"]]
         if failed:
             md += ["", "Failed runs:", ""]
@@ -728,10 +744,10 @@ def report(cfg, args):
     (camp / "report.md").write_text("\n".join(md) + "\n", encoding="utf-8")
     with open(camp / "runs.csv", "w", newline="", encoding="utf-8") as f:
         w = csv.writer(f)
-        w.writerow(["series", "tool", "run", "date", "success", "stopped_by_limit", *[x[0] for x in METRICS]])
+        w.writerow(["series", "tool", "run", "date", "success", "stopped_by_limit", "other_version", *[x[0] for x in METRICS]])
         for r in rows:
             w.writerow([r["series"], r["tool"], r["run"], r["date"], r["success"], r["stopped_by_limit"] or "",
-                        *[get(r) for _, get, _ in METRICS]])
+                        r["other_version"] or "", *[get(r) for _, get, _ in METRICS]])
     print(f"{len(rows)} runs: {camp / 'report.md'}")
 
 

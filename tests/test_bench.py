@@ -4,6 +4,7 @@ import json
 import os
 import pathlib
 import sys
+import tempfile
 import unittest
 
 ROOT = pathlib.Path(__file__).resolve().parent.parent
@@ -65,6 +66,17 @@ class Analyse(unittest.TestCase):
         for raw in (cumulated, own):
             mu, cost = bench.own_usage(raw, before, 250)
             self.assertEqual((250, 20, 0.5), (mu["m"]["cacheReadInputTokens"], mu["m"]["outputTokens"], cost))
+
+
+class OtherVersion(unittest.TestCase):
+    def test_versions(self):
+        for line, expected in {"jeka.version=0.12.2": "0.12.2", "jeka.version = master-SNAPSHOT": None, "jeka.version=.": None,
+                               "# jeka.version=0.12.2": None, "jeka.java.version=21": None}.items():
+            with tempfile.TemporaryDirectory() as d:
+                app = pathlib.Path(d) / "1-create/app"
+                app.mkdir(parents=True)
+                (app / "jeka.properties").write_text("a=b\n" + line + "\n")
+                self.assertEqual(expected, bench.other_version(pathlib.Path(d), {"version": "master-SNAPSHOT"}), line)
 
 
 class Plan(unittest.TestCase):

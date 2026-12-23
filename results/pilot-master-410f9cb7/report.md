@@ -14,45 +14,49 @@ Median (min – max) over the **successful** runs. A run succeeds when, after ev
 |---|---:|---:|---:|
 | Successful runs | 1 / 1 | 0 / 0 | 0 / 0 |
 | Stopped by the limit | 0 | 0 | 0 |
-| Total tokens | 2,490,291 (2,490,291 – 2,490,291) | n/a | n/a |
-| Input tokens, not cached | 72 (72 – 72) | n/a | n/a |
-| Cache write tokens | 109,066 (109,066 – 109,066) | n/a | n/a |
-| Cache read tokens | 2,331,990 (2,331,990 – 2,331,990) | n/a | n/a |
-| Output tokens, thinking included | 49,163 (49,163 – 49,163) | n/a | n/a |
-| Thinking tokens | 9,870 (9,870 – 9,870) | n/a | n/a |
-| Time, end to end (s) | 587 (587 – 587) | n/a | n/a |
-| of which build commands (s) | 102 (102 – 102) | n/a | n/a |
-| of which downloading (s) | 42 (42 – 42) | n/a | n/a |
-| Cost at API prices (USD) | 2.32 (2.32 – 2.32) | n/a | n/a |
-| Turns | 35 (35 – 35) | n/a | n/a |
-| Tool calls | 29 (29 – 29) | n/a | n/a |
-| Builds | 7 (7 – 7) | n/a | n/a |
-| Failed builds | 1 (1 – 1) | n/a | n/a |
-| Read from build output (tokens, estimate) | 9,857 (9,857 – 9,857) | n/a | n/a |
-| Read from tool help (tokens, estimate) | 3,642 (3,642 – 3,642) | n/a | n/a |
-| Read from the web (tokens, estimate) | 5,024 (5,024 – 5,024) | n/a | n/a |
+| Total tokens | n/a | n/a | n/a |
+| Input tokens, not cached | n/a | n/a | n/a |
+| Cache write tokens | n/a | n/a | n/a |
+| Cache read tokens | n/a | n/a | n/a |
+| Output tokens, thinking included | n/a | n/a | n/a |
+| Thinking tokens | n/a | n/a | n/a |
+| Time, end to end (s) | n/a | n/a | n/a |
+| of which build commands (s) | n/a | n/a | n/a |
+| of which downloading (s) | n/a | n/a | n/a |
+| Cost at API prices (USD) | n/a | n/a | n/a |
+| Turns | n/a | n/a | n/a |
+| Tool calls | n/a | n/a | n/a |
+| Builds | n/a | n/a | n/a |
+| Failed builds | n/a | n/a | n/a |
+| Read from build output (tokens, estimate) | n/a | n/a | n/a |
+| Read from tool help (tokens, estimate) | n/a | n/a | n/a |
+| Read from the web (tokens, estimate) | n/a | n/a | n/a |
 
 Cumulated after each step: does the learning cost of a tool pay off along the way?
 
 | After step | JeKa | Maven | Gradle |
 |---|---:|---:|---:|
-| 1-create | $0.68, 433,415 tokens, 127 s | n/a | n/a |
-| 2-csv | $1.11, 882,340 tokens, 223 s | n/a | n/a |
-| 3-rules | $1.50, 1,158,401 tokens, 328 s | n/a | n/a |
-| 4-mapstruct | $1.71, 1,558,152 tokens, 374 s | n/a | n/a |
-| 5-concurrency | $1.95, 1,886,063 tokens, 511 s | n/a | n/a |
-| 6-custom-build | $2.32, 2,490,291 tokens, 587 s | n/a | n/a |
+| 1-create | n/a | n/a | n/a |
+| 2-csv | n/a | n/a | n/a |
+| 3-rules | n/a | n/a | n/a |
+| 4-mapstruct | n/a | n/a | n/a |
+| 5-concurrency | n/a | n/a | n/a |
+| 6-custom-build | n/a | n/a | n/a |
 
 Each step alone:
 
 | Step | JeKa | Maven | Gradle |
 |---|---:|---:|---:|
-| 1-create | $0.68, 433,415 tokens, 127 s, 3 builds, 0 failed | n/a | n/a |
-| 2-csv | $0.43, 448,925 tokens, 96 s, 0 builds, 0 failed | n/a | n/a |
-| 3-rules | $0.38, 276,061 tokens, 104 s, 1 builds, 1 failed | n/a | n/a |
-| 4-mapstruct | $0.21, 399,751 tokens, 47 s, 0 builds, 0 failed | n/a | n/a |
-| 5-concurrency | $0.24, 327,911 tokens, 136 s, 1 builds, 0 failed | n/a | n/a |
-| 6-custom-build | $0.37, 604,228 tokens, 76 s, 2 builds, 0 failed | n/a | n/a |
+| 1-create | n/a | n/a | n/a |
+| 2-csv | n/a | n/a | n/a |
+| 3-rules | n/a | n/a | n/a |
+| 4-mapstruct | n/a | n/a | n/a |
+| 5-concurrency | n/a | n/a | n/a |
+| 6-custom-build | n/a | n/a | n/a |
+
+Runs left out of the figures above: the agent switched its project to another version of the tool:
+
+- jeka run 1: 0.12.2
 
 Runs to check by hand: a shell command names an outside URL, on a host that builds need:
 

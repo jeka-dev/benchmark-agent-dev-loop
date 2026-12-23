@@ -65,6 +65,7 @@ slightly less than a released version.
 *Snapshot of JeKa* measures `master-SNAPSHOT` as published on Maven Central. The image is not built if JeKa or its Spring
 Boot plugin comes from another commit than `jeka_snapshot` in `config.json`: update it first, and run the *Check* workflow by
 hand.
+The report leaves out the runs where the agent switched its project to another version of JeKa.
 Shared runners vary in speed: compare tokens with confidence, times with caution.
 
 ## How to read the measures
