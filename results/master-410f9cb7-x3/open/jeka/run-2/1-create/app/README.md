@@ -1,0 +1,22 @@
+# Library
+
+REST API to manage the books and loans of a library: Spring Boot, JPA and an in-memory H2 database, on Java 21.
+
+Built with [JeKa](https://jeka.dev). `./jeka` needs no install: it downloads JeKa and the JDK if needed.
+
+```shell
+./jeka project: build --clean                 # run the tests and create the jar
+java -jar jeka-output/com.example.library.jar  # run it on port 8080 (or: ./jeka project: runJar)
+```
+
+| Request                   | Body              | Success | Errors                                                          |
+|---------------------------|-------------------|---------|-----------------------------------------------------------------|
+| `POST /books`             | `title`, `author` | 201     | 400 missing or blank field                                      |
+| `GET /books`              |                   | 200     |                                                                 |
+| `GET /books/{id}`         |                   | 200     | 404 unknown book                                                |
+| `POST /books/{id}/loans`  | `borrower`        | 201     | 400 missing or blank borrower, 404 unknown book, 409 on loan    |
+| `POST /loans/{id}/return` |                   | 200     | 404 unknown loan, 409 already returned                          |
+
+Text fields are limited to 255 characters (400 beyond). Data is lost when the application stops.
+
+Other build commands and project conventions are in [AGENTS.md](AGENTS.md).
