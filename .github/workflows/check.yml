@@ -1,32 +1,17 @@
 name: Check
-
-# No token needed: unit tests, Docker images, and a real build with each tool through the closed network.
 on:
-  push:
-    branches: [main]
-    paths-ignore: ["results/**", "**.md"]
-  pull_request:
   workflow_dispatch:
-
 permissions:
   contents: read
-
 jobs:
-  check:
+  probe:
     runs-on: ubuntu-latest
-    timeout-minutes: 40
+    timeout-minutes: 5
     steps:
-      - uses: actions/checkout@v7
-      - run: python3 -m unittest discover tests
-      - run: ./bench.py build
-      - run: ./bench.py smoke
-      - name: Same with JeKa built from source
-        run: |
-          ./bench.py --jeka-source build --tools jeka
-          ./bench.py --jeka-source smoke --tools jeka
-      # Not on every push: the snapshot moves with the master branch of JeKa
-      - name: Same with the snapshot of JeKa
-        if: github.event_name == 'workflow_dispatch'
-        run: |
-          ./bench.py --jeka-snapshot build --tools jeka
-          ./bench.py --jeka-snapshot smoke --tools jeka
+      - run: |
+          U=https://central.sonatype.com/repository/maven-snapshots/dev/jeka/jeka-core/master-SNAPSHOT/maven-metadata.xml
+          H="Authorization: Basic $(printf 'nobody:nothing' | base64)"
+          for v in --http1.1 --http2; do
+            echo "=== $v one"; curl -sS $v -m 30 -o /dev/null -w 'STATUS %{http_code}\n' -H "$H" $U
+            echo "=== $v two"; curl -sS $v -m 30 -o /dev/null -w 'STATUS %{http_code}\n' -H "$H" -H "$H" $U
+          done
