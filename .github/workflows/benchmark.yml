@@ -110,28 +110,10 @@ jobs:
   report:
     needs: run
     if: ${{ !cancelled() && needs.run.result != 'skipped' }}
-    runs-on: ubuntu-latest
     permissions:
       contents: write
-    steps:
-      - uses: actions/checkout@v7
-      - uses: actions/download-artifact@v8
-        with:
-          path: /tmp/runs
-      - name: Report and commit the results
-        run: |
-          for f in /tmp/runs/*/run.tgz; do
-            tar xzf "$f" --skip-old-files
-          done
-          # keep complete runs only: the transcripts of the others stay in the artifacts of this workflow
-          for d in "results/$CAMPAIGN"/*/*/run-*; do
-            [ -f "$d/result.json" ] || rm -rf "$d"
-          done
-          ./bench.py report --campaign "$CAMPAIGN"
-          cat "results/$CAMPAIGN/report.md" >> "$GITHUB_STEP_SUMMARY"
-          git config user.name "github-actions[bot]"
-          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
-          git add -f "results/$CAMPAIGN"
-          git diff --cached --quiet || git commit -q -m "Results of campaign $CAMPAIGN"
-          git pull -q --rebase
-          git push
+      actions: read
+    uses: ./.github/workflows/report.yml
+    with:
+      campaign: ${{ inputs.campaign }}
+      run_id: ${{ github.run_id }}

@@ -1,0 +1,58 @@
+name: Report
+
+# Commits the results of a run of the Benchmark workflow. By hand: when its report failed, without running the agents again.
+on:
+  workflow_call:
+    inputs:
+      campaign:
+        description: Campaign name
+        required: true
+        type: string
+      run_id:
+        description: Run of the Benchmark workflow that holds the results
+        required: true
+        type: string
+  workflow_dispatch:
+    inputs:
+      campaign:
+        description: Campaign name
+        required: true
+        type: string
+      run_id:
+        description: Run of the Benchmark workflow that holds the results
+        required: true
+        type: string
+
+permissions:
+  contents: write
+  actions: read
+
+env:
+  CAMPAIGN: ${{ inputs.campaign }}
+
+jobs:
+  report:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/download-artifact@v8
+        with:
+          path: /tmp/runs
+          run-id: ${{ inputs.run_id }}
+          github-token: ${{ github.token }}
+      - name: Report and commit the results
+        run: |
+          # an artifact alone is extracted without a directory of its own
+          find /tmp/runs -name run.tgz -exec tar xzf {} --skip-old-files \;
+          # keep complete runs only: the transcripts of the others stay in the artifacts of this workflow
+          for d in "results/$CAMPAIGN"/*/*/run-*; do
+            [ -f "$d/result.json" ] || rm -rf "$d"
+          done
+          ./bench.py report --campaign "$CAMPAIGN"
+          cat "results/$CAMPAIGN/report.md" >> "$GITHUB_STEP_SUMMARY"
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git add -f "results/$CAMPAIGN"
+          git diff --cached --quiet || git commit -q -m "Results of campaign $CAMPAIGN"
+          git pull -q --rebase
+          git push
