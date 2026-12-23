@@ -23,6 +23,10 @@ on:
         description: JeKa built from the commit in config.json, instead of the released version
         type: boolean
         default: false
+      jeka_snapshot:
+        description: Snapshot of JeKa on Maven Central, checked against the commit in config.json
+        type: boolean
+        default: false
       parallel:
         description: Runs at the same time
         required: true
@@ -37,7 +41,7 @@ concurrency:
 
 env:
   CAMPAIGN: ${{ inputs.campaign }}
-  JEKA_SOURCE: ${{ inputs.jeka_source && '--jeka-source' || '' }}
+  JEKA_SOURCE: ${{ inputs.jeka_snapshot && '--jeka-snapshot' || inputs.jeka_source && '--jeka-source' || '' }}
 
 jobs:
   plan:

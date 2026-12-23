@@ -62,6 +62,9 @@ error, usage limit of the subscription) are run again by starting the workflow w
 *JeKa built from source* measures a version not released yet: the commit and the version it stands for are in
 `config.json` (`jeka_source`, or `./bench.py --jeka-source ...`). Its plugins are already in the image, so it downloads
 slightly less than a released version.
+*Snapshot of JeKa* measures `master-SNAPSHOT` as published on Maven Central. The image is not built if JeKa or its Spring
+Boot plugin comes from another commit than `jeka_snapshot` in `config.json`: update it first, and run the *Check* workflow by
+hand.
 Shared runners vary in speed: compare tokens with confidence, times with caution.
 
 ## How to read the measures

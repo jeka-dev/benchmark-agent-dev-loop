@@ -65,7 +65,7 @@ def build(cfg, tools=None):
         extra = ["--build-arg", f"TOOL_VERSION={tool['version']}"] if tool else []
         stage = target
         if tool.get("ref"):
-            stage = target + "-source"
+            stage = target + ("-snapshot" if tool.get("snapshot") else "-source")
             extra += ["--build-arg", f"JEKA_REF={tool['ref']}"]
         print(f"== image {target}", flush=True)
         subprocess.run(["docker", "build", "--target", stage, "-t", image(target), *common, *extra,
@@ -673,7 +673,7 @@ def report(cfg, args):
     tools = list(m["tools"])
     md = [f"# Campaign {args.campaign}", "",
           f"- Model: `{m['model']}`, effort `{m['effort']}`; Claude Code {m['claude_code_version']}",
-          "- Tools: " + ", ".join(f"{t['label']} {t['version']}" + (f" (built from commit {t['ref'][:8]})" if t.get("ref") else "") for t in m["tools"].values()) + f"; Java {m['java_version']}",
+          "- Tools: " + ", ".join(f"{t['label']} {t['version']}" + (f" ({'snapshot of' if t.get('snapshot') else 'built from'} commit {t['ref'][:8]})" if t.get("ref") else "") for t in m["tools"].values()) + f"; Java {m['java_version']}",
           f"- Runs from {min((r['date'] for r in rows), default='-')} to {max((r['date'] for r in rows), default='-')}",
           f"- Limit per run: {m['limits']['minutes']} min, {m['limits']['tokens']:,} tokens", "",
           "One run is one session: " + ", then ".join(m["steps"]) + ". ",
@@ -738,6 +738,8 @@ def report(cfg, args):
 def main():
     ap = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
     ap.add_argument("--config", default=str(ROOT / "config.json"))
+    ap.add_argument("--jeka-snapshot", action="store_true",
+                    help="JeKa snapshot published on Maven Central, checked against the commit of config.json (jeka_snapshot)")
     ap.add_argument("--jeka-source", action="store_true",
                     help="JeKa built from the commit of config.json (jeka_source), instead of the released version")
     sub = ap.add_subparsers(dest="cmd", required=True)
@@ -758,6 +760,9 @@ def main():
     cfg = json.loads(pathlib.Path(args.config).read_text(encoding="utf-8"))
     if args.jeka_source:
         cfg["tools"]["jeka"] = cfg["jeka_source"]
+    if args.jeka_snapshot:
+        cfg["tools"]["jeka"] = cfg["jeka_snapshot"]
+        cfg["allowed_hosts"] = cfg["allowed_hosts"] + ["central.sonatype.com"]
     {"build": lambda: build(cfg, args.tools), "smoke": lambda: smoke(cfg, args.tools), "plan": lambda: print_plan(cfg, args), "run": lambda: run(cfg, args), "report": lambda: report(cfg, args)}[args.cmd]()
 
 

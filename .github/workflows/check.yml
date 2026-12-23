@@ -24,3 +24,9 @@ jobs:
         run: |
           ./bench.py --jeka-source build --tools jeka
           ./bench.py --jeka-source smoke --tools jeka
+      # Not on every push: the snapshot moves with the master branch of JeKa
+      - name: Same with the snapshot of JeKa
+        if: github.event_name == 'workflow_dispatch'
+        run: |
+          ./bench.py --jeka-snapshot build --tools jeka
+          ./bench.py --jeka-snapshot smoke --tools jeka

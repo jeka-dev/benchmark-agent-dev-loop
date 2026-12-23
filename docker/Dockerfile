@@ -50,6 +50,21 @@ RUN chown node:node /home/node/.jeka /home/node/.jeka/cache /home/node/.jeka/cac
 ENV PATH=/opt/jeka/bin:$PATH
 USER node
 
+# JeKa published as a snapshot: the build fails if JeKa or its Spring Boot plugin doesn't come from the commit JEKA_REF.
+# The agent gets it as a user would: the plugins are downloaded from the snapshot repository, set in global.properties.
+FROM base AS jeka-snapshot
+ARG TOOL_VERSION
+ARG JEKA_REF
+ARG SNAPSHOTS=https://central.sonatype.com/repository/maven-snapshots
+COPY fetch_snapshot.sh /tmp/fetch_snapshot.sh
+USER root
+RUN bash /tmp/fetch_snapshot.sh "$SNAPSHOTS" "$TOOL_VERSION" "$JEKA_REF" /opt/jeka && rm /tmp/fetch_snapshot.sh \
+ && mkdir -p /home/node/.jeka/cache/distributions && cp -r /opt/jeka /home/node/.jeka/cache/distributions/${TOOL_VERSION} \
+ && echo "jeka.repos.download=$SNAPSHOTS, mavenCentral" > /home/node/.jeka/global.properties \
+ && chown -R node:node /home/node/.jeka
+ENV PATH=/opt/jeka/bin:$PATH
+USER node
+
 FROM with-jdk AS maven
 ARG TOOL_VERSION
 USER root
