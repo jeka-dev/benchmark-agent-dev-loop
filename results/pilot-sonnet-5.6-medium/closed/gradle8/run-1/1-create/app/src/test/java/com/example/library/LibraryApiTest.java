@@ -1,0 +1,173 @@
+package com.example.library;
+
+import static org.assertj.core.api.Assertions.assertThat;
+import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get;
+import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.post;
+import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.content;
+import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.jsonPath;
+import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.status;
+
+import java.util.ArrayList;
+import java.util.List;
+import java.util.concurrent.Callable;
+import java.util.concurrent.CountDownLatch;
+import java.util.concurrent.Executors;
+import java.util.stream.IntStream;
+
+import com.jayway.jsonpath.JsonPath;
+
+import org.junit.jupiter.api.BeforeEach;
+import org.junit.jupiter.api.Test;
+import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.ValueSource;
+import org.springframework.beans.factory.annotation.Autowired;
+import org.springframework.boot.test.autoconfigure.web.servlet.AutoConfigureMockMvc;
+import org.springframework.boot.test.context.SpringBootTest;
+import org.springframework.http.MediaType;
+import org.springframework.test.json.JsonCompareMode;
+import org.springframework.test.web.servlet.MockMvc;
+import org.springframework.test.web.servlet.ResultActions;
+
+@SpringBootTest
+@AutoConfigureMockMvc
+class LibraryApiTest {
+
+    @Autowired
+    MockMvc mvc;
+
+    @Autowired
+    BookRepository books;
+
+    @Autowired
+    LoanRepository loans;
+
+    @BeforeEach
+    void emptyLibrary() {
+        loans.deleteAll();
+        books.deleteAll();
+    }
+
+    @Test
+    void startsEmpty() throws Exception {
+        mvc.perform(get("/books"))
+                .andExpect(status().isOk())
+                .andExpect(content().json("[]", JsonCompareMode.STRICT));
+    }
+
+    @Test
+    void createsListsAndFetchesBooks() throws Exception {
+        long id = id(postJson("/books", "{\"title\":\"Dune\",\"author\":\"Frank Herbert\"}")
+                .andExpect(status().isCreated())
+                .andExpect(jsonPath("$.title").value("Dune"))
+                .andExpect(jsonPath("$.author").value("Frank Herbert"))
+                .andExpect(jsonPath("$.available").value(true)));
+
+        mvc.perform(get("/books"))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.length()").value(1))
+                .andExpect(jsonPath("$[0].id").value(id));
+        mvc.perform(get("/books/{id}", id))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.title").value("Dune"));
+    }
+
+    @ParameterizedTest
+    @ValueSource(strings = {
+            "{\"author\":\"A\"}",
+            "{\"title\":\"T\"}",
+            "{\"title\":\"  \",\"author\":\"A\"}",
+            "{\"title\":\"T\",\"author\":\"\"}",
+            "{}",
+            "not json"
+    })
+    void rejectsInvalidBooks(String body) throws Exception {
+        postJson("/books", body).andExpect(status().isBadRequest());
+        assertThat(books.count()).isZero();
+    }
+
+    @Test
+    void rejectsOverlongTitle() throws Exception {
+        postJson("/books", "{\"title\":\"" + "x".repeat(256) + "\",\"author\":\"A\"}")
+                .andExpect(status().isBadRequest());
+    }
+
+    @Test
+    void borrowsAndReturnsBook() throws Exception {
+        long bookId = createBook();
+
+        long loanId = id(borrow(bookId)
+                .andExpect(status().isCreated())
+                .andExpect(jsonPath("$.bookId").value(bookId))
+                .andExpect(jsonPath("$.borrower").value("Ann"))
+                .andExpect(jsonPath("$.returned").value(false)));
+        mvc.perform(get("/books/{id}", bookId)).andExpect(jsonPath("$.available").value(false));
+        borrow(bookId).andExpect(status().isConflict());
+
+        mvc.perform(post("/loans/{id}/return", loanId))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.id").value(loanId))
+                .andExpect(jsonPath("$.bookId").value(bookId))
+                .andExpect(jsonPath("$.returned").value(true));
+        mvc.perform(get("/books/{id}", bookId)).andExpect(jsonPath("$.available").value(true));
+        mvc.perform(post("/loans/{id}/return", loanId)).andExpect(status().isConflict());
+
+        borrow(bookId).andExpect(status().isCreated());
+        // Returning the old loan again must not free the newly borrowed book.
+        mvc.perform(post("/loans/{id}/return", loanId)).andExpect(status().isConflict());
+        mvc.perform(get("/books/{id}", bookId)).andExpect(jsonPath("$.available").value(false));
+    }
+
+    @ParameterizedTest
+    @ValueSource(strings = {"{}", "{\"borrower\":\"\"}", "{\"borrower\":\"   \"}"})
+    void rejectsInvalidBorrower(String body) throws Exception {
+        long bookId = createBook();
+
+        postJson("/books/" + bookId + "/loans", body).andExpect(status().isBadRequest());
+        mvc.perform(get("/books/{id}", bookId)).andExpect(jsonPath("$.available").value(true));
+    }
+
+    @Test
+    void unknownIdsAreNotFound() throws Exception {
+        mvc.perform(get("/books/999999")).andExpect(status().isNotFound());
+        borrow(999999).andExpect(status().isNotFound());
+        mvc.perform(post("/loans/999999/return")).andExpect(status().isNotFound());
+    }
+
+    @Test
+    void concurrentBorrowsCreateOnlyOneLoan() throws Exception {
+        long bookId = createBook();
+        var start = new CountDownLatch(1);
+        Callable<Integer> attempt = () -> {
+            start.await();
+            return borrow(bookId).andReturn().getResponse().getStatus();
+        };
+
+        try (var executor = Executors.newFixedThreadPool(8)) {
+            var results = IntStream.range(0, 8).mapToObj(i -> executor.submit(attempt)).toList();
+            start.countDown();
+            List<Integer> statuses = new ArrayList<>();
+            for (var result : results) {
+                statuses.add(result.get());
+            }
+            assertThat(statuses).containsOnly(201, 409).containsOnlyOnce(201);
+        }
+        assertThat(loans.count()).isEqualTo(1);
+    }
+
+    private long createBook() throws Exception {
+        return id(postJson("/books", "{\"title\":\"Emma\",\"author\":\"Jane Austen\"}"));
+    }
+
+    private ResultActions borrow(long bookId) throws Exception {
+        return postJson("/books/" + bookId + "/loans", "{\"borrower\":\"Ann\"}");
+    }
+
+    private ResultActions postJson(String url, String body) throws Exception {
+        return mvc.perform(post(url).contentType(MediaType.APPLICATION_JSON).content(body));
+    }
+
+    private static long id(ResultActions result) throws Exception {
+        Number id = JsonPath.read(result.andReturn().getResponse().getContentAsString(), "$.id");
+        return id.longValue();
+    }
+}

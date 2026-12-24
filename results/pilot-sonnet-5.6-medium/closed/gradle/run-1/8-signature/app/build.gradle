@@ -1,0 +1,149 @@
+import groovy.json.JsonOutput
+import java.security.MessageDigest
+import java.util.zip.ZipFile
+
+plugins {
+    id 'java'
+    id 'org.springframework.boot' version '4.2.1'
+}
+
+group = 'com.example'
+version = '1.0.0'
+
+java {
+    toolchain {
+        languageVersion = JavaLanguageVersion.of(21)
+    }
+}
+
+repositories {
+    mavenCentral()
+}
+
+dependencies {
+    implementation platform(org.springframework.boot.gradle.plugin.SpringBootPlugin.BOM_COORDINATES)
+
+    implementation 'org.springframework.boot:spring-boot-starter-webmvc'
+    implementation 'org.springframework.boot:spring-boot-starter-data-jpa'
+    implementation 'org.springframework.boot:spring-boot-starter-validation'
+    implementation 'org.apache.commons:commons-csv:1.14.1'
+    implementation 'org.mapstruct:mapstruct:1.6.3'
+    annotationProcessor 'org.mapstruct:mapstruct-processor:1.6.3'
+    runtimeOnly 'com.h2database:h2'
+
+    testImplementation 'org.springframework.boot:spring-boot-starter-webmvc-test'
+    testRuntimeOnly 'org.junit.platform:junit-platform-launcher'
+}
+
+tasks.named('test') {
+    useJUnitPlatform()
+}
+
+// Only produce the runnable (fat) jar: build/libs/library.jar
+tasks.named('bootJar') {
+    archiveFileName = 'library.jar'
+}
+
+tasks.named('jar') {
+    enabled = false
+}
+
+/**
+ * Downloads an icon set, checks its SHA-256, and writes the book icons and their index.json
+ * to a directory under build/.
+ */
+abstract class FetchIcons extends DefaultTask {
+
+    @Input
+    abstract Property<String> getUrl()
+
+    @Input
+    abstract Property<String> getSha256()
+
+    @OutputDirectory
+    abstract DirectoryProperty getOutputDirectory()
+
+    @TaskAction
+    void fetch() {
+        def zip = new File(temporaryDir, 'icons.zip')
+        def connection = new URI(url.get()).toURL().openConnection()
+        connection.connectTimeout = 30_000
+        connection.readTimeout = 60_000
+        connection.inputStream.withCloseable { input ->
+            zip.withOutputStream { output -> input.transferTo(output) }
+        }
+
+        def actual = MessageDigest.getInstance('SHA-256').digest(zip.bytes).encodeHex().toString()
+        if (actual != sha256.get()) {
+            throw new GradleException("SHA-256 mismatch for ${url.get()}: expected ${sha256.get()}, got ${actual}")
+        }
+
+        def target = outputDirectory.get().asFile
+        target.deleteDir()
+        target.mkdirs()
+
+        def names = new TreeSet<String>()
+        new ZipFile(zip).withCloseable { archive ->
+            archive.entries().findAll { !it.directory }.each { entry ->
+                // Only the file name is used, so an entry cannot be written outside the target.
+                def name = entry.name.substring(entry.name.lastIndexOf('/') + 1)
+                if (name.startsWith('book') && name.endsWith('.svg')) {
+                    if (!names.add(name)) {
+                        throw new GradleException("Two icons are named ${name}")
+                    }
+                    archive.getInputStream(entry).withCloseable { input ->
+                        new File(target, name).withOutputStream { output -> input.transferTo(output) }
+                    }
+                }
+            }
+        }
+        if (names.empty) {
+            throw new GradleException("No book icons found in ${url.get()}")
+        }
+
+        new File(target, 'index.json').setText(JsonOutput.toJson(names as List), 'UTF-8')
+    }
+}
+
+def fetchIcons = tasks.register('fetchIcons', FetchIcons) {
+    description = 'Downloads the book icons embedded in the jar.'
+    url = 'https://github.com/twbs/icons/releases/download/v1.11.3/bootstrap-icons-1.11.3.zip'
+    sha256 = '100a3d6bd8484d52010b44fa81a2d5b5653f6ddffc20ed6eb346f6517ab64e4f'
+    outputDirectory = layout.buildDirectory.dir('icons')
+}
+
+// Served by Spring Boot's static resource handling at /icons/.
+tasks.named('processResources') {
+    from(fetchIcons) {
+        into 'static/icons'
+    }
+}
+
+// The task's code and its libraries are in buildSrc/.
+def generateGenres = tasks.register('generateGenres', GenerateGenres) {
+    description = 'Validates catalog/genres.json and generates the Genre enum from it.'
+    genres = layout.projectDirectory.file('catalog/genres.json')
+    schema = layout.projectDirectory.file('catalog/genres.schema.json')
+    outputDirectory = layout.buildDirectory.dir('generated/sources/genres/java/main')
+}
+
+sourceSets.main.java.srcDir(generateGenres)
+
+tasks.withType(JavaCompile).configureEach {
+    options.encoding = 'UTF-8'
+}
+
+// Writes and signs the list of embedded libraries, next to the jar, each time the jar is built.
+def signLibraries = tasks.register('signLibraries', SignLibraries) {
+    description = 'Writes libraries.json for the runnable jar and signs it.'
+    jar = tasks.named('bootJar').flatMap { it.archiveFile }
+    key = layout.projectDirectory.file('signing/key.pem')
+    certificate = layout.projectDirectory.file('signing/certificate.pem')
+    password = providers.environmentVariable('SIGNING_PASSWORD').orElse('library-demo')
+    list = tasks.named('bootJar').flatMap { it.destinationDirectory.file('libraries.json') }
+    signature = tasks.named('bootJar').flatMap { it.destinationDirectory.file('libraries.json.p7s') }
+}
+
+tasks.named('bootJar') {
+    finalizedBy signLibraries
+}

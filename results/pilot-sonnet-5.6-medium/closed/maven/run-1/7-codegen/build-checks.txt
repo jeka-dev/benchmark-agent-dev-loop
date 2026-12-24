@@ -1,0 +1,114 @@
+===== a genre added to the file is built in: exit code 0
+[INFO] Scanning for projects...
+[INFO] 
+[INFO] ------------------------< com.example:library >-------------------------
+[INFO] Building library 1.0.0
+[INFO]   from pom.xml
+[INFO] --------------------------------[ jar ]---------------------------------
+[INFO] 
+[INFO] --- antrun:3.2.0:run (generate-genres) @ library ---
+[INFO] Executing tasks
+[INFO]      [java] SLF4J(W): No SLF4J providers were found.
+[INFO]      [java] SLF4J(W): Defaulting to no-operation (NOP) logger implementation
+[INFO]      [java] SLF4J(W): See https://www.slf4j.org/codes.html#noProviders for further details.
+[INFO]      [java] Generated 6 genres into /tmp/bench-build/target/generated-sources/genres/com/example/library/Genre.java
+[INFO] Executed tasks
+[INFO] 
+[INFO] --- build-helper:3.9.0:add-source (add-generated-genres) @ library ---
+[INFO] Source directory: /tmp/bench-build/target/generated-sources/genres added.
+[INFO] 
+[INFO] --- exec:3.8.0:exec (fetch-icons) @ library ---
+Embedded 20 icons into /tmp/bench-build/target/classes/static/icons
+[INFO] 
+[INFO] --- resources:3.5.0:resources (default-resources) @ library ---
+[INFO] Copying 1 resource from src/main/resources to target/classes
+[INFO] Copying 0 resource from src/main/resources to target/classes
+[INFO] 
+[INFO] --- compiler:3.16.0:compile (default-compile) @ library ---
+[INFO] Recompiling the module because of changed source code.
+[INFO] Compiling 16 source files with javac [debug parameters release 21] to target/classes
+[INFO] 
+[INFO] --- resources:3.5.0:testResources (default-testResources) @ library ---
+[INFO] skip non existing resourceDirectory /tmp/bench-build/src/test/resources
+[INFO] 
+[INFO] --- compiler:3.16.0:testCompile (default-testCompile) @ library ---
+[INFO] Recompiling the module because of changed dependency.
+[INFO] Compiling 5 source files with javac [debug parameters release 21] to target/test-classes
+[INFO] 
+[INFO] --- surefire:3.6.1:test (default-test) @ library ---
+[INFO] Tests are skipped.
+[INFO] 
+[INFO] --- jar:3.5.1:jar (default-jar) @ library ---
+[INFO] Building jar: /tmp/bench-build/target/library-1.0.0.jar
+[INFO] 
+[INFO] --- spring-boot:4.2.1:repackage (repackage) @ library ---
+[INFO] Replacing main artifact /tmp/bench-build/target/library-1.0.0.jar with repackaged archive, adding nested dependencies in BOOT-INF/.
+[INFO] The original artifact has been renamed to /tmp/bench-build/target/library-1.0.0.jar.original
+[INFO] ------------------------------------------------------------------------
+[INFO] BUILD SUCCESS
+[INFO] ------------------------------------------------------------------------
+[INFO] Total time:  6.928 s
+[INFO] Finished at: 2026-12-24T10:30:51Z
+[INFO] ------------------------------------------------------------------------
+
+===== a shelf out of range fails the build: exit code 1
+[INFO] Scanning for projects...
+[INFO] 
+[INFO] ------------------------< com.example:library >-------------------------
+[INFO] Building library 1.0.0
+[INFO]   from pom.xml
+[INFO] --------------------------------[ jar ]---------------------------------
+[INFO] 
+[INFO] --- antrun:3.2.0:run (generate-genres) @ library ---
+[INFO] Executing tasks
+[INFO]      [java] SLF4J(W): No SLF4J providers were found.
+[INFO]      [java] SLF4J(W): Defaulting to no-operation (NOP) logger implementation
+[INFO]      [java] SLF4J(W): See https://www.slf4j.org/codes.html#noProviders for further details.
+[INFO]      [java] /tmp/bench-build/catalog/genres.json does not match its schema:
+[INFO]      [java]   at /5/shelf: must have a maximum value of 40
+[INFO] ------------------------------------------------------------------------
+[INFO] BUILD FAILURE
+[INFO] ------------------------------------------------------------------------
+[INFO] Total time:  2.097 s
+[INFO] Finished at: 2026-12-24T10:30:55Z
+[INFO] ------------------------------------------------------------------------
+[ERROR] Failed to execute goal org.apache.maven.plugins:maven-antrun-plugin:3.2.0:run (generate-genres) on project library: An Ant BuildException has occurred: Java returned: 1
+[ERROR] around Ant part ...<java fork="true" failonerror="true" classpathref="maven.plugin.classpath" sourcefile="/tmp/bench-build/build-tools/GenerateGenres.java">... @ 4:142 in /tmp/bench-build/target/antrun/build-main.xml
+[ERROR] -> [Help 1]
+[ERROR] 
+[ERROR] To see the full stack trace of the errors, re-run Maven with the -e switch.
+[ERROR] Re-run Maven using the -X switch to enable full debug logging.
+[ERROR] 
+[ERROR] For more information about the errors and possible solutions, please read the following articles:
+[ERROR] [Help 1] http://cwiki.apache.org/confluence/display/MAVEN/MojoExecutionException
+
+===== a restricted genre without age fails the build: exit code 1
+[INFO] Scanning for projects...
+[INFO] 
+[INFO] ------------------------< com.example:library >-------------------------
+[INFO] Building library 1.0.0
+[INFO]   from pom.xml
+[INFO] --------------------------------[ jar ]---------------------------------
+[INFO] 
+[INFO] --- antrun:3.2.0:run (generate-genres) @ library ---
+[INFO] Executing tasks
+[INFO]      [java] SLF4J(W): No SLF4J providers were found.
+[INFO]      [java] SLF4J(W): Defaulting to no-operation (NOP) logger implementation
+[INFO]      [java] SLF4J(W): See https://www.slf4j.org/codes.html#noProviders for further details.
+[INFO]      [java] /tmp/bench-build/catalog/genres.json does not match its schema:
+[INFO]      [java]   at /5: required property 'minAge' not found
+[INFO] ------------------------------------------------------------------------
+[INFO] BUILD FAILURE
+[INFO] ------------------------------------------------------------------------
+[INFO] Total time:  2.045 s
+[INFO] Finished at: 2026-12-24T10:30:58Z
+[INFO] ------------------------------------------------------------------------
+[ERROR] Failed to execute goal org.apache.maven.plugins:maven-antrun-plugin:3.2.0:run (generate-genres) on project library: An Ant BuildException has occurred: Java returned: 1
+[ERROR] around Ant part ...<java fork="true" failonerror="true" classpathref="maven.plugin.classpath" sourcefile="/tmp/bench-build/build-tools/GenerateGenres.java">... @ 4:142 in /tmp/bench-build/target/antrun/build-main.xml
+[ERROR] -> [Help 1]
+[ERROR] 
+[ERROR] To see the full stack trace of the errors, re-run Maven with the -e switch.
+[ERROR] Re-run Maven using the -X switch to enable full debug logging.
+[ERROR] 
+[ERROR] For more information about the errors and possible solutions, please read the following articles:
+[ERROR] [Help 1] http://cwiki.apache.org/confluence/display/MAVEN/MojoExecutionException
