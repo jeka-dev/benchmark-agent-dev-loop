@@ -86,7 +86,8 @@ def build(cfg, tools=None):
 
 SEGMENT = re.compile(r"&&|\|\||[;\n|]")
 TOOL_NAMES = {"mvn": "maven", "mvnw": "maven", "gradle": "gradle", "gradlew": "gradle", "jeka": "jeka"}
-FAILURE = re.compile(r"BUILD FAILURE|BUILD FAILED|FAILURE: Build failed")
+# the last one is printed by JeKa
+FAILURE = re.compile(r"BUILD FAILURE|BUILD FAILED|FAILURE: Build failed|If this originates from a bug, please report the issue")
 
 
 def classify(command):
