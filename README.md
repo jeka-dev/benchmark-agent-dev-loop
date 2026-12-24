@@ -92,4 +92,7 @@ Shared runners vary in speed: compare tokens with confidence, times with caution
 - **Three steps of eight are custom build logic**, which JeKa, where a build is Java code, is made for, and probably Gradle
   too, more than Maven. These are real needs, but not the everyday life of every project: read the results step by step, not
   only the total.
+- **The JeKa documentation was completed after a pilot of this benchmark** (`pilot-0.12.3-8steps`): the agent had to read the
+  sources of JeKa to generate code and to act after the jar. Both are now documented, with examples that are not those of
+  the steps. Maven and Gradle got no such feedback.
 - The steps are small and the application too: a large code base, or a multi-module build, is not covered.
