@@ -33,6 +33,10 @@ tests ran in a copy of the project, where the harness didn't look.
   can search and read the web.
 - **Empty caches** at the start of every run. Maven and Gradle find a JDK, JeKa downloads its own. Download time is
   reported separately.
+- **An old version of Gradle** (`--gradle8`, tool `gradle8`) is an extra case, not a contender: does the agent mix up the
+  versions? Its first prompt also tells to keep the installed version. A run using another one is left out of the figures.
+- **One model and one effort per campaign**, those of `config.json` unless `--model` and `--effort` are given. Campaigns with
+  different ones are not compared as if they were the same series.
 - **5 runs per tool and per series**, in random order by rounds.
 - **Limit per run**, all steps together, in time and tokens. The values in `config.json` are provisional: set them after a pilot.
 - **Success**: after every step, the agent's tests pass, and the [external acceptance test](acceptance/acceptance.py) passes

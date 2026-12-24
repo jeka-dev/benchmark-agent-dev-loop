@@ -55,6 +55,14 @@ def docker(*args, check=True, **kw):
 
 # ---------------------------------------------------------------- images
 
+# "gradle8" is an old version of Gradle: same commands, same Docker stage. Not in the usual campaigns: see --gradle8.
+TOOLS = ("jeka", "maven", "gradle", "gradle8")
+
+
+def kind(tool):
+    return "gradle" if tool == "gradle8" else tool
+
+
 def image(tool):
     return f"{PREFIX}-{tool}"
 
@@ -65,7 +73,7 @@ def build(cfg, tools=None):
     for target in [*(tools or cfg["tools"]), "eval", "gateway"]:
         tool = cfg["tools"].get(target, {})
         extra = ["--build-arg", f"TOOL_VERSION={tool['version']}"] if tool else []
-        stage = target
+        stage = kind(target)
         if tool.get("ref"):
             stage = target + ("-snapshot" if tool.get("snapshot") else "-source")
             extra += ["--build-arg", f"JEKA_REF={tool['ref']}"]
@@ -225,8 +233,10 @@ def claude_command(cfg, series, prompt, session, first):
 
 
 def prompt_for(cfg, tool, step):
-    return (ROOT / f"scenario/{step}.md").read_text(encoding="utf-8").strip() \
+    text = (ROOT / f"scenario/{step}.md").read_text(encoding="utf-8").strip() \
         .replace("{tool}", cfg["tools"][tool]["label"])
+    note = cfg["tools"][tool].get("note")
+    return f"{text}\n\n{note}" if note and step == STEPS[0] else text
 
 
 def start_gateway(cfg, name, net, internal):
@@ -372,7 +382,7 @@ def rerun_tests(agent, tool, out):
     """Runs the tests in a copy of the project, in the agent's container, when they left no report. Not measured."""
     copy = "/tmp/bench-tests"
     r = docker("exec", agent, "timeout", "600", "bash", "-c",
-               f"rm -rf {copy} && cp -r /work {copy} && cd {copy} && {{ {TEST_COMMANDS[tool]}; }} 2>&1", check=False)
+               f"rm -rf {copy} && cp -r /work {copy} && cd {copy} && {{ {TEST_COMMANDS[kind(tool)]}; }} 2>&1", check=False)
     (out / "tests-rerun.txt").write_text(redact(r.stdout[-20000:]), encoding="utf-8")
     reports = out / "tests-rerun"
     docker("cp", f"{agent}:{copy}/.", str(reports), check=False)
@@ -417,7 +427,7 @@ def build_checks(agent, tool, out, step):
     def build(name, setup, env=()):
         r = docker("exec", "-i", *env, agent, "timeout", "600", "bash", "-c",
                    f"rm -rf {copy} && cp -r /work {copy} && cd {copy} && rm -rf target build jeka-output && {setup} "
-                   f"&& touch /tmp/bench-ready && {{ {PACK_COMMANDS[tool]}; }} 2>&1", check=False)
+                   f"&& touch /tmp/bench-ready && {{ {PACK_COMMANDS[kind(tool)]}; }} 2>&1", check=False)
         ready = docker("exec", agent, "rm", "/tmp/bench-ready", check=False).returncode == 0
         logs.append(f"===== {name}: exit code {r.returncode}\n{r.stdout[-6000:]}")
         return ready, r.returncode, r.stdout[-300:]
@@ -532,6 +542,8 @@ SMOKE = {
             "sed -i 's/^jeka.java.version=.*/jeka.java.version=21/' jeka.properties && rm -rf src jeka-src && "
             "mv /tmp/ref/src . && cp -r /tmp/ref-jeka/. . && jeka project: test pack",
 }
+# Spring Boot 4 needs Gradle 8.14 or later
+SMOKE["gradle8"] = SMOKE["gradle"].replace("version '4.2.1'", "version '3.5.0'")
 
 
 def smoke(cfg, tools=None):
@@ -562,9 +574,9 @@ def smoke(cfg, tools=None):
             tests = test_reports(app)
             if not tests["tests"] or tests["failures"]:
                 problems.append(f"tests: {tests}")
-            moved = other_version(out, cfg["tools"][tool]) if tool == "jeka" else None
+            moved = other_version(out, cfg["tools"][tool]) if tool in CHECKED_VERSION else None
             if moved:
-                problems.append(f"the scaffolded project uses JeKa {moved}, not {cfg['tools'][tool]['version']}")
+                problems.append(f"the project uses version {moved}, not {cfg['tools'][tool]['version']}")
             if not runnable_jars(app):
                 problems.append("no runnable jar")
             else:
@@ -767,8 +779,15 @@ def cell(rows, get, fmt):
     return f"{fmt.format(statistics.median(v))} ({fmt.format(min(v))} – {fmt.format(max(v))})"
 
 
+CHECKED_VERSION = ("jeka", "gradle8")
+
+
 def other_version(run_dir, tool):
-    """The version of JeKa the agent switched its project to, if it is not the one measured, else None."""
+    """The version of the tool the agent switched its project to, if it is not the one measured, else None."""
+    for f in sorted(run_dir.rglob("gradle-wrapper.properties")):
+        found = re.search(r"gradle-([\w.-]+?)-(?:bin|all)\.zip", f.read_text(encoding="utf-8", errors="replace"))
+        if found and found[1] != tool["version"]:
+            return found[1]
     for f in sorted([*run_dir.glob("app/jeka.properties"), *run_dir.glob("*/app/jeka.properties")]):
         found = re.search(r"^\s*jeka\.version\s*[=:]\s*(\S+)", f.read_text(encoding="utf-8", errors="replace"), re.M)
         if found and found[1] not in (tool["version"], "."):
@@ -784,7 +803,7 @@ def report(cfg, args):
     tools = list(m["tools"])
     for r in rows:
         r["other_version"] = other_version(camp / r["series"] / r["tool"] / f"run-{r['run']}", m["tools"][r["tool"]]) \
-            if r["tool"] == "jeka" else None
+            if r["tool"] in CHECKED_VERSION else None
     md = [f"# Campaign {args.campaign}", "",
           f"- Model: `{m['model']}`, effort `{m['effort']}`; Claude Code {m['claude_code_version']}",
           "- Tools: " + ", ".join(f"{t['label']} {t['version']}" + (f" ({'snapshot of' if t.get('snapshot') else 'built from'} commit {t['ref'][:8]})" if t.get("ref") else "") for t in m["tools"].values()) + f"; Java {m['java_version']}",
@@ -877,7 +896,7 @@ def time_builds(cfg, tool, app, repeat):
     """Median seconds of each build of BUILD_TIMES on a project written by an agent, dependencies already downloaded."""
     rid = uuid.uuid4().hex[:8]
     net, gw, box = (f"{PREFIX}-{x}-{rid}" for x in ("net", "gw", "box"))
-    wrapper, installed = LAUNCHERS[tool]
+    wrapper, installed = LAUNCHERS[kind(tool)]
 
     def build(command, before="true"):
         script = (f"cd /work && B={installed}; [ -x {wrapper} ] && B={wrapper}; {before}; s=$(date +%s%N); "
@@ -895,10 +914,10 @@ def time_builds(cfg, tool, app, repeat):
         docker("run", "-d", "--init", "--name", box, "--network", net, *hosts, image(tool), "sleep", "infinity")
         supply(box, "/work", app)
         for name in ("clean", "clean-jar"):  # not measured: downloads, and starts the daemon of Gradle
-            build(BUILD_TIMES[name][1][tool])
+            build(BUILD_TIMES[name][1][kind(tool)])
         times = {}
         for name, (_, commands) in BUILD_TIMES.items():
-            if name == "ci" and tool != "gradle":
+            if name == "ci" and kind(tool) != "gradle":
                 continue  # same as "clean"
             values = []
             for i in range(repeat):
@@ -906,7 +925,7 @@ def time_builds(cfg, tool, app, repeat):
                 if name == "changed":
                     before = ("f=$(find src/main/java -name '*.java' ! -name '*-info.java' | sort | head -1); "
                               f"sed \"/^package /!d\" $f > ${{f%/*}}/Added{i}.java; echo \"class Added{i} {{}}\" >> ${{f%/*}}/Added{i}.java")
-                values.append(build(commands[tool], before))
+                values.append(build(commands[kind(tool)], before))
             times[name] = values
         times.setdefault("ci", times["clean"])
         return times
@@ -963,9 +982,12 @@ def main():
                     help="JeKa snapshot published on Maven Central, checked against the commit of config.json (jeka_snapshot)")
     ap.add_argument("--jeka-source", action="store_true",
                     help="JeKa built from the commit of config.json (jeka_source), instead of the released version")
+    ap.add_argument("--gradle8", action="store_true", help="also an old version of Gradle (gradle8 in config.json)")
+    ap.add_argument("--model", help="model of the agent, instead of the one of config.json")
+    ap.add_argument("--effort", help="effort of the agent, instead of the one of config.json")
     sub = ap.add_subparsers(dest="cmd", required=True)
     for name in ("build", "smoke"):
-        sub.add_parser(name).add_argument("--tools", nargs="+", choices=("jeka", "maven", "gradle"))
+        sub.add_parser(name).add_argument("--tools", nargs="+", choices=TOOLS)
     for name in ("run", "plan", "report"):
         p = sub.add_parser(name)
         p.add_argument("--campaign", required=True)
@@ -974,15 +996,19 @@ def main():
         if name != "report":
             p.add_argument("--runs", type=int, help="runs per tool and per series (default: config.json)")
             p.add_argument("--series", nargs="+", choices=SERIES, default=list(SERIES))
-            p.add_argument("--tools", nargs="+", choices=("jeka", "maven", "gradle"))
+            p.add_argument("--tools", nargs="+", choices=TOOLS)
     p = sub.add_parser("build-times", help="builds again the projects of a campaign and measures it, without agent")
     p.add_argument("--campaign", required=True)
-    p.add_argument("--tools", nargs="+", choices=("jeka", "maven", "gradle"))
+    p.add_argument("--tools", nargs="+", choices=TOOLS)
     p.add_argument("--repeat", type=int, default=3)
     args = ap.parse_args()
     if not re.match(r"^[\w.-]+$", getattr(args, "campaign", "x")):
         sys.exit("Campaign name: letters, digits, '.', '_' and '-' only.")
     cfg = json.loads(pathlib.Path(args.config).read_text(encoding="utf-8"))
+    cfg["model"] = args.model or cfg["model"]
+    cfg["effort"] = args.effort or cfg["effort"]
+    if args.gradle8:
+        cfg["tools"]["gradle8"] = cfg["gradle8"]
     if args.jeka_source:
         cfg["tools"]["jeka"] = cfg["jeka_source"]
     if args.jeka_snapshot:

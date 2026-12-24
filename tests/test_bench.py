@@ -80,6 +80,25 @@ class OtherVersion(unittest.TestCase):
                 (app / "jeka.properties").write_text("a=b\n" + line + "\n")
                 self.assertEqual(expected, bench.other_version(pathlib.Path(d), {"version": "master-SNAPSHOT"}), line)
 
+    def test_gradle_wrapper(self):
+        for version, expected in {"8.10.2": None, "9.9.4": "9.9.4"}.items():
+            with tempfile.TemporaryDirectory() as d:
+                f = pathlib.Path(d) / "1-create/app/gradle/wrapper/gradle-wrapper.properties"
+                f.parent.mkdir(parents=True)
+                f.write_text("distributionUrl=https\\://services.gradle.org/distributions/gradle-" + version + "-bin.zip\n")
+                self.assertEqual(expected, bench.other_version(pathlib.Path(d), {"version": "8.10.2"}))
+
+
+class Gradle8(unittest.TestCase):
+    def test_note_in_the_first_prompt_only(self):
+        cfg = json.loads((ROOT / "config.json").read_text())
+        cfg["tools"]["gradle8"] = cfg["gradle8"]
+        first, second = (bench.prompt_for(cfg, "gradle8", s) for s in bench.STEPS[:2])
+        self.assertIn("Build it with Gradle 8.10,", first)
+        self.assertTrue(first.endswith(cfg["gradle8"]["note"]))
+        self.assertNotIn("8.10", second)
+        self.assertNotIn("8.10", bench.prompt_for(cfg, "gradle", bench.STEPS[0]))
+
 
 class Signature(unittest.TestCase):
     """The acceptance test of the last step, on a list signed by OpenSSL."""

@@ -17,7 +17,7 @@ on:
         description: Tools to run
         required: true
         type: choice
-        options: [jeka maven gradle, jeka]
+        options: [jeka maven gradle, jeka maven gradle gradle8, jeka, gradle8]
         default: jeka maven gradle
       series:
         description: Series to run
@@ -31,6 +31,19 @@ on:
         default: false
       jeka_snapshot:
         description: Snapshot of JeKa on Maven Central, checked against the commit in config.json
+        type: boolean
+        default: false
+      model:
+        description: Model of the agent
+        type: string
+        default: claude-opus-5-6
+      effort:
+        description: Effort of the agent
+        type: choice
+        options: [low, medium, high]
+        default: high
+      gradle8:
+        description: The campaign includes an old version of Gradle (tool gradle8)
         type: boolean
         default: false
       parallel:
@@ -47,7 +60,9 @@ concurrency:
 
 env:
   CAMPAIGN: ${{ inputs.campaign }}
-  JEKA_SOURCE: ${{ inputs.jeka_snapshot && '--jeka-snapshot' || inputs.jeka_source && '--jeka-source' || '' }}
+  OPTIONS: >-
+    ${{ inputs.jeka_snapshot && '--jeka-snapshot' || inputs.jeka_source && '--jeka-source' || '' }}
+    ${{ inputs.gradle8 && '--gradle8' || '' }} --model ${{ inputs.model }} --effort ${{ inputs.effort }}
 
 jobs:
   plan:
@@ -70,7 +85,7 @@ jobs:
           TOOLS: ${{ inputs.tools }}
           SERIES: ${{ inputs.series }}
         run: |
-          matrix=$(./bench.py $JEKA_SOURCE plan --campaign "$CAMPAIGN" --runs "$RUNS" --tools $TOOLS --series $SERIES)
+          matrix=$(./bench.py $OPTIONS plan --campaign "$CAMPAIGN" --runs "$RUNS" --tools $TOOLS --series $SERIES)
           echo "$matrix"
           echo "matrix=$matrix" >> "$GITHUB_OUTPUT"
 
@@ -91,13 +106,13 @@ jobs:
       NUMBER: ${{ matrix.item.number }}
     steps:
       - uses: actions/checkout@v7
-      - run: ./bench.py $JEKA_SOURCE build --tools "$TOOL"
+      - run: ./bench.py $OPTIONS build --tools "$TOOL"
       - name: Run the agent
         env:
           CLAUDE_CODE_OAUTH_TOKEN: ${{ secrets.CLAUDE_CODE_OAUTH_TOKEN }}
           # one or the other: an API key would be billed instead of the subscription
           ANTHROPIC_API_KEY: ${{ !secrets.CLAUDE_CODE_OAUTH_TOKEN && secrets.ANTHROPIC_API_KEY || '' }}
-        run: ./bench.py $JEKA_SOURCE run --campaign "$CAMPAIGN" --series "$SERIES" --tools "$TOOL" --number "$NUMBER"
+        run: ./bench.py $OPTIONS run --campaign "$CAMPAIGN" --series "$SERIES" --tools "$TOOL" --number "$NUMBER"
       - name: Pack the results
         if: always()
         run: tar czf run.tgz "results/$CAMPAIGN/campaign.json" "results/$CAMPAIGN/$SERIES/$TOOL/run-$NUMBER"
