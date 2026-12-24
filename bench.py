@@ -663,7 +663,8 @@ def accept(app, out, step):
 def clean(app):
     """Keeps the sources written by the agent, not the build output nor a nested Git repository."""
     for path in sorted(app.rglob("*")):
-        if path.is_dir() and not path.is_symlink() and path.name in BUILD_OUTPUT:
+        in_sources = path.name != ".git" and "src" in path.relative_to(app).parts[:-1]  # e.g. src/build/java
+        if path.is_dir() and not path.is_symlink() and path.name in BUILD_OUTPUT and not in_sources:
             shutil.rmtree(path, ignore_errors=True)
 
 
@@ -852,6 +853,109 @@ def report(cfg, args):
     print(f"{len(rows)} runs: {camp / 'report.md'}")
 
 
+# ---------------------------------------------------------------- build times
+
+# Each command starts with the launcher of the project ($B). "ci": in a new JVM, as on a build server.
+BUILD_TIMES = {
+    "ci": ("Clean build with tests, no daemon", {
+        "jeka": "$B project: test pack --clean", "maven": "$B -B clean package", "gradle": "$B --no-daemon clean build"}),
+    "clean": ("Clean build with tests", {
+        "jeka": "$B project: test pack --clean", "maven": "$B -B clean package", "gradle": "$B clean build"}),
+    "clean-jar": ("Clean build, jar only", {
+        "jeka": "$B project: pack --clean", "maven": "$B -B -DskipTests clean package", "gradle": "$B clean assemble"}),
+    "changed": ("One class added, jar only", {
+        "jeka": "$B project: pack", "maven": "$B -B -DskipTests package", "gradle": "$B assemble"}),
+    "unchanged": ("Nothing changed, jar only", {
+        "jeka": "$B project: pack", "maven": "$B -B -DskipTests package", "gradle": "$B assemble"}),
+    "unchanged-tests": ("Nothing changed, with tests", {
+        "jeka": "$B project: test pack", "maven": "$B -B package", "gradle": "$B build"}),
+}
+LAUNCHERS = {"jeka": ("./jeka", "jeka"), "maven": ("./mvnw", "mvn"), "gradle": ("./gradlew", "gradle")}
+
+
+def time_builds(cfg, tool, app, repeat):
+    """Median seconds of each build of BUILD_TIMES on a project written by an agent, dependencies already downloaded."""
+    rid = uuid.uuid4().hex[:8]
+    net, gw, box = (f"{PREFIX}-{x}-{rid}" for x in ("net", "gw", "box"))
+    wrapper, installed = LAUNCHERS[tool]
+
+    def build(command, before="true"):
+        script = (f"cd /work && B={installed}; [ -x {wrapper} ] && B={wrapper}; {before}; s=$(date +%s%N); "
+                  f"timeout 900 {command} > /tmp/build.log 2>&1; r=$?; e=$(date +%s%N); "
+                  "[ $r = 0 ] || tail -c 3000 /tmp/build.log; echo; echo $r $(((e - s) / 1000000))")
+        lines = docker("exec", box, "bash", "-c", script).stdout.strip().splitlines()
+        code, ms = map(int, lines[-1].split())
+        if code:
+            raise RuntimeError(f"{command}: exit code {code}\n" + "\n".join(lines[:-1]))
+        return ms / 1000
+
+    try:
+        ip = start_gateway(cfg, gw, net, True)
+        hosts = [a for h in cfg["allowed_hosts"] for a in ("--add-host", f"{h}:{ip}")]
+        docker("run", "-d", "--init", "--name", box, "--network", net, *hosts, image(tool), "sleep", "infinity")
+        supply(box, "/work", app)
+        for name in ("clean", "clean-jar"):  # not measured: downloads, and starts the daemon of Gradle
+            build(BUILD_TIMES[name][1][tool])
+        times = {}
+        for name, (_, commands) in BUILD_TIMES.items():
+            if name == "ci" and tool != "gradle":
+                continue  # same as "clean"
+            values = []
+            for i in range(repeat):
+                before = "true"
+                if name == "changed":
+                    before = ("f=$(find src/main/java -name '*.java' ! -name '*-info.java' | sort | head -1); "
+                              f"sed \"/^package /!d\" $f > ${{f%/*}}/Added{i}.java; echo \"class Added{i} {{}}\" >> ${{f%/*}}/Added{i}.java")
+                values.append(build(commands[tool], before))
+            times[name] = values
+        times.setdefault("ci", times["clean"])
+        return times
+    finally:
+        docker("rm", "-f", box, gw, check=False)
+        docker("network", "rm", net, check=False)
+
+
+def build_times(cfg, args):
+    """Builds again the projects of a campaign, before the custom build steps and at the end. No agent."""
+    camp = ROOT / "results" / args.campaign
+    rows = []
+    for f in sorted(camp.glob("*/*/run-*/result.json")):
+        r = json.loads(f.read_text(encoding="utf-8"))
+        if not r["success"] or args.tools and r["tool"] not in args.tools:
+            continue
+        for step in ("5-concurrency", "8-signature"):
+            app = f.parent / step / "app"
+            row = {k: r[k] for k in ("series", "tool", "run")} | {"step": step}
+            try:
+                row["times"] = time_builds(cfg, r["tool"], app, args.repeat)
+            except RuntimeError as e:
+                row["error"] = str(e)[-3000:]
+            row["tests"] = next(s["tests"]["tests"] for s in r["steps"] if s["step"] == step)
+            rows.append(row)
+            print(json.dumps(row), flush=True)
+    if not rows:
+        sys.exit("No successful run to build.")
+    (camp / "build-times.json").write_text(json.dumps(rows, indent=2), encoding="utf-8")
+    tools = [t for t in cfg["tools"] if any(r["tool"] == t for r in rows)]
+    md = [f"# Build times of the projects of campaign {args.campaign}", "",
+          "Seconds, measured on one machine without any agent, dependencies already downloaded: median of the runs, each being "
+          f"the median of {args.repeat} builds. The number of tests is that of the agent: compare the builds with tests with care. "
+          "Gradle keeps its daemon between builds, except on the first line."]
+    for step, title in (("5-concurrency", "Before the custom build steps"), ("8-signature", "At the end, with the three custom tasks")):
+        md += ["", f"## {title}", "", "| Build | " + " | ".join(cfg["tools"][t]["label"] for t in tools) + " |",
+               "|---|" + "---:|" * len(tools)]
+        good = {t: [r for r in rows if r["tool"] == t and r["step"] == step and "times" in r] for t in tools}
+        for name, (label, _) in BUILD_TIMES.items():
+            md.append(f"| {label} | " + " | ".join(
+                f"{statistics.median(statistics.median(r['times'][name]) for r in good[t]):.1f}" if good[t] else "n/a" for t in tools) + " |")
+        md.append("| Tests in the project | " + " | ".join(
+            f"{statistics.median(r['tests'] for r in good[t]):.0f}" if good[t] else "n/a" for t in tools) + " |")
+    failed = [r for r in rows if "error" in r]
+    if failed:
+        md += ["", "Not measured, the build failed:", ""] + [f"- {r['tool']} run {r['run']}, {r['step']}" for r in failed]
+    (camp / "build-times.md").write_text("\n".join(md) + "\n", encoding="utf-8")
+
+
 def main():
     ap = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
     ap.add_argument("--config", default=str(ROOT / "config.json"))
@@ -871,6 +975,10 @@ def main():
             p.add_argument("--runs", type=int, help="runs per tool and per series (default: config.json)")
             p.add_argument("--series", nargs="+", choices=SERIES, default=list(SERIES))
             p.add_argument("--tools", nargs="+", choices=("jeka", "maven", "gradle"))
+    p = sub.add_parser("build-times", help="builds again the projects of a campaign and measures it, without agent")
+    p.add_argument("--campaign", required=True)
+    p.add_argument("--tools", nargs="+", choices=("jeka", "maven", "gradle"))
+    p.add_argument("--repeat", type=int, default=3)
     args = ap.parse_args()
     if not re.match(r"^[\w.-]+$", getattr(args, "campaign", "x")):
         sys.exit("Campaign name: letters, digits, '.', '_' and '-' only.")
@@ -880,7 +988,8 @@ def main():
     if args.jeka_snapshot:
         cfg["tools"]["jeka"] = cfg["jeka_snapshot"]
         cfg["allowed_hosts"] = cfg["allowed_hosts"] + ["central.sonatype.com"]
-    {"build": lambda: build(cfg, args.tools), "smoke": lambda: smoke(cfg, args.tools), "plan": lambda: print_plan(cfg, args), "run": lambda: run(cfg, args), "report": lambda: report(cfg, args)}[args.cmd]()
+    {"build": lambda: build(cfg, args.tools), "smoke": lambda: smoke(cfg, args.tools), "plan": lambda: print_plan(cfg, args), "run": lambda: run(cfg, args), "report": lambda: report(cfg, args),
+     "build-times": lambda: build_times(cfg, args)}[args.cmd]()
 
 
 if __name__ == "__main__":

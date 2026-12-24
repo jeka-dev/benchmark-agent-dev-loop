@@ -1,0 +1,49 @@
+name: Build times
+
+# Builds again the projects written by the agents, and measures it. No agent: no token spent.
+on:
+  workflow_dispatch:
+    inputs:
+      campaigns:
+        description: Campaigns on released versions, separated by spaces
+        type: string
+      source_campaigns:
+        description: Campaigns on JeKa built from the commit in config.json, separated by spaces
+        type: string
+
+permissions:
+  contents: write
+
+concurrency:
+  group: build-times
+
+jobs:
+  measure:
+    runs-on: ubuntu-latest
+    timeout-minutes: 180
+    env:
+      CAMPAIGNS: ${{ inputs.campaigns }}
+      SOURCE_CAMPAIGNS: ${{ inputs.source_campaigns }}
+    steps:
+      - uses: actions/checkout@v7
+      - name: Released versions
+        if: inputs.campaigns != ''
+        run: |
+          ./bench.py build
+          for c in $CAMPAIGNS; do ./bench.py build-times --campaign "$c"; done
+      - name: JeKa built from source
+        if: inputs.source_campaigns != ''
+        run: |
+          ./bench.py --jeka-source build
+          for c in $SOURCE_CAMPAIGNS; do ./bench.py --jeka-source build-times --campaign "$c"; done
+      - name: Commit the results
+        run: |
+          for c in $CAMPAIGNS $SOURCE_CAMPAIGNS; do
+            cat "results/$c/build-times.md" >> "$GITHUB_STEP_SUMMARY"
+            git add -f "results/$c/build-times.json" "results/$c/build-times.md"
+          done
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git diff --cached --quiet || git commit -q -m "Build times of $CAMPAIGNS $SOURCE_CAMPAIGNS"
+          git pull -q --rebase
+          git push

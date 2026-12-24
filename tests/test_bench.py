@@ -124,6 +124,18 @@ class Genres(unittest.TestCase):
         self.assertEqual([True, False, False], [valid for _, _, valid in bench.genre_variants()])
 
 
+class Clean(unittest.TestCase):
+    def test_keeps_the_build_code_of_the_agent(self):
+        with tempfile.TemporaryDirectory() as d:
+            app = pathlib.Path(d)
+            for p in ("target/a", "module/build/a", "src/build/java/Tool.java", "src/main/java/build/A.java"):
+                (app / p).parent.mkdir(parents=True)
+                (app / p).touch()
+            bench.clean(app)
+            self.assertEqual({"src/build/java/Tool.java", "src/main/java/build/A.java"},
+                             {str(f.relative_to(app)) for f in app.rglob("*") if f.is_file()})
+
+
 class Plan(unittest.TestCase):
     def test_balanced_and_reproducible(self):
         cfg = json.loads((ROOT / "config.json").read_text())
