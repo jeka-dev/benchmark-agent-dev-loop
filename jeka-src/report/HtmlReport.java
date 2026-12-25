@@ -93,6 +93,10 @@ final class HtmlReport {
                   <h1>Agent Development Loop: Maven, JeKa and Gradle</h1>
                   <p class="lede">What does it cost an AI agent, in time and in tokens, to create an application and make it evolve
                     with each build tool? The same session of %d steps, run several times with %s.</p>
+                  <p class="intro"><strong>JeKa starts with a handicap: the models hardly know it.</strong> Maven and Gradle have been all over
+                    their training data for years, JeKa is almost absent from it. JeKa makes up for this with a guide for AI agents,
+                    shipped with the tool and read from the command line (<code>jeka --llms</code>): it matches the installed version and needs
+                    no web access. The agent is not told about it: it finds it in the help of JeKa, and the tokens spent reading it are counted.</p>
                   <div class="meta-row">%s</div>
                 </header>
                 <nav class="toc" aria-label="Contents"><ol>
