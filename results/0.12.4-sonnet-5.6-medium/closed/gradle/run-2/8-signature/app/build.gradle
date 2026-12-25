@@ -1,0 +1,381 @@
+// Libraries used by the build's own tasks. They are not dependencies of the application.
+buildscript {
+    repositories {
+        mavenCentral()
+    }
+    dependencies {
+        classpath 'com.networknt:json-schema-validator:3.0.9'
+        classpath 'org.bouncycastle:bcpkix-jdk18on:1.87'
+    }
+}
+
+plugins {
+    id 'java'
+    id 'org.springframework.boot' version '4.2.1'
+}
+
+group = 'com.example'
+version = '1.0.0'
+
+java {
+    toolchain {
+        languageVersion = JavaLanguageVersion.of(21)
+    }
+}
+
+repositories {
+    mavenCentral()
+}
+
+dependencies {
+    implementation platform(org.springframework.boot.gradle.plugin.SpringBootPlugin.BOM_COORDINATES)
+
+    implementation 'org.springframework.boot:spring-boot-starter-webmvc'
+    implementation 'org.springframework.boot:spring-boot-starter-data-jpa'
+    implementation 'org.springframework.boot:spring-boot-starter-validation'
+    implementation 'org.apache.commons:commons-csv:1.14.1'
+    implementation 'org.mapstruct:mapstruct:1.6.3'
+    annotationProcessor 'org.mapstruct:mapstruct-processor:1.6.3'
+    runtimeOnly 'com.h2database:h2'
+
+    testImplementation 'org.springframework.boot:spring-boot-starter-webmvc-test'
+    testRuntimeOnly 'org.junit.platform:junit-platform-launcher'
+}
+
+// Produce only the executable jar: build/libs/library.jar
+tasks.named('jar') {
+    enabled = false
+}
+
+tasks.named('bootJar') {
+    archiveFileName = 'library.jar'
+}
+
+// Fail the build if a DTO field would be left unmapped.
+tasks.named('compileJava') {
+    options.compilerArgs << '-Amapstruct.unmappedTargetPolicy=ERROR'
+}
+
+tasks.named('test') {
+    useJUnitPlatform()
+}
+
+// Downloads the Bootstrap Icons release, verifies it, and packages the book*.svg icons under /static/icons.
+abstract class FetchIcons extends DefaultTask {
+
+    @Input
+    abstract Property<String> getUrl()
+
+    @Input
+    abstract Property<String> getSha256()
+
+    @OutputDirectory
+    abstract DirectoryProperty getOutputDirectory()
+
+    @TaskAction
+    void fetch() {
+        File archive = new File(temporaryDir, 'icons.zip')
+        def connection = new URI(url.get()).toURL().openConnection()
+        connection.connectTimeout = 30_000
+        connection.readTimeout = 60_000
+        connection.inputStream.withCloseable { input ->
+            archive.withOutputStream { output -> input.transferTo(output) }
+        }
+
+        // Verify before anything in the archive is read.
+        String actual = java.security.MessageDigest.getInstance('SHA-256').digest(archive.bytes).encodeHex().toString()
+        if (actual != sha256.get()) {
+            throw new GradleException("SHA-256 mismatch for ${url.get()}: expected ${sha256.get()}, got ${actual}")
+        }
+
+        File root = outputDirectory.get().asFile
+        deleteRecursively(root)
+        File icons = new File(root, 'static/icons')
+        icons.mkdirs()
+
+        def names = new TreeSet<String>()
+        new java.util.zip.ZipFile(archive).withCloseable { zip ->
+            zip.entries().each { entry ->
+                // Only the file name is used, so an entry cannot be written outside the icons directory.
+                String name = entry.name.tokenize('/').last()
+                if (!entry.directory && name.startsWith('book') && name.endsWith('.svg')) {
+                    if (!names.add(name)) {
+                        throw new GradleException("The archive holds more than one file named ${name}")
+                    }
+                    zip.getInputStream(entry).withCloseable { input ->
+                        new File(icons, name).withOutputStream { output -> input.transferTo(output) }
+                    }
+                }
+            }
+        }
+        if (names.empty) {
+            throw new GradleException('The archive holds no book*.svg icons')
+        }
+        new File(icons, 'index.json').setText(groovy.json.JsonOutput.toJson(names as List), 'UTF-8')
+    }
+
+    private static void deleteRecursively(File directory) {
+        if (directory.exists() && !directory.deleteDir()) {
+            throw new GradleException("Could not delete ${directory}")
+        }
+    }
+}
+
+def fetchIcons = tasks.register('fetchIcons', FetchIcons) {
+    description = 'Downloads and verifies the book icons that are packaged into the jar.'
+    url = 'https://github.com/twbs/icons/releases/download/v1.11.3/bootstrap-icons-1.11.3.zip'
+    sha256 = '100a3d6bd8484d52010b44fa81a2d5b5653f6ddffc20ed6eb346f6517ab64e4f'
+    outputDirectory = layout.buildDirectory.dir('generated/icons')
+}
+
+tasks.named('processResources') {
+    from(fetchIcons)
+}
+
+// Validates catalog/genres.json against its schema, then generates the Genre enum from it.
+abstract class GenerateGenres extends DefaultTask {
+
+    @InputFile
+    @PathSensitive(PathSensitivity.NONE)
+    abstract RegularFileProperty getCatalog()
+
+    @InputFile
+    @PathSensitive(PathSensitivity.NONE)
+    abstract RegularFileProperty getSchema()
+
+    @OutputDirectory
+    abstract DirectoryProperty getOutputDirectory()
+
+    @TaskAction
+    void generate() {
+        def mapper = tools.jackson.databind.json.JsonMapper.builder()
+                .enable(tools.jackson.core.StreamReadFeature.STRICT_DUPLICATE_DETECTION)
+                .enable(tools.jackson.databind.DeserializationFeature.FAIL_ON_TRAILING_TOKENS)
+                .build()
+        def genres = parse(mapper, catalog.get().asFile)
+        validate(genres, parse(mapper, schema.get().asFile))
+
+        def codes = new HashSet<String>()
+        def constants = genres.values().collect { genre ->
+            String code = genre.get('code').stringValue()
+            // The schema cannot require codes to be unique, and they become Java identifiers.
+            if (!javax.lang.model.SourceVersion.isName(code)) {
+                fail(["code ${mapper.writeValueAsString(code)} cannot be a Java enum constant"])
+            }
+            if (!codes.add(code)) {
+                fail(["code ${code} is used by more than one genre"])
+            }
+            int shelf = genre.get('shelf').decimalValue().intValueExact()
+            boolean restricted = genre.has('restricted') && genre.get('restricted').booleanValue()
+            Integer minAge = genre.has('minAge') ? genre.get('minAge').decimalValue().intValueExact() : null
+            "    ${code}(${literal(genre.get('label').stringValue())}, ${shelf}, ${restricted}, ${minAge})"
+        }
+
+        File directory = new File(outputDirectory.get().asFile, 'com/example/library/genre')
+        directory.mkdirs()
+        new File(directory, 'Genre.java').setText("""\
+package com.example.library.genre;
+
+// Generated from catalog/genres.json by the generateGenres task. Do not edit.
+public enum Genre {
+
+${constants.join(',\n')};
+
+    private final String label;
+    private final int shelf;
+    private final boolean restricted;
+    private final Integer minAge;
+
+    Genre(String label, int shelf, boolean restricted, Integer minAge) {
+        this.label = label;
+        this.shelf = shelf;
+        this.restricted = restricted;
+        this.minAge = minAge;
+    }
+
+    public String label() {
+        return label;
+    }
+
+    public int shelf() {
+        return shelf;
+    }
+
+    public boolean restricted() {
+        return restricted;
+    }
+
+    /** The minimum age of a reader, or null if there is none. */
+    public Integer minAge() {
+        return minAge;
+    }
+}
+""", 'UTF-8')
+    }
+
+    def parse(mapper, File file) {
+        try {
+            return mapper.readTree(file.bytes)
+        } catch (tools.jackson.core.JacksonException e) {
+            throw new GradleException("${file.name} is not valid JSON: ${e.message}", e)
+        }
+    }
+
+    void validate(genres, schemaNode) {
+        def registry = com.networknt.schema.SchemaRegistry.withDefaultDialect(
+                com.networknt.schema.SpecificationVersion.DRAFT_2020_12)
+        def errors = registry.getSchema(schemaNode).validate(genres)
+        if (!errors.empty) {
+            fail(errors.collect { "at '${it.instanceLocation}': ${it.message}" })
+        }
+    }
+
+    void fail(List problems) {
+        throw new GradleException("${catalog.get().asFile.name} is not valid:\n  - ${problems.join('\n  - ')}")
+    }
+
+    // A Java string literal. Unicode escapes are used only above ASCII: javac decodes them before reading the
+    // literal, so one standing for a quote or a line break would break the source.
+    static String literal(String value) {
+        def result = new StringBuilder('"')
+        value.toCharArray().each { character ->
+            int c = (int) character
+            if (c == 34 || c == 92) {
+                result.append('\\').append(character)
+            } else if (c < 32) {
+                result.append(String.format('\\%03o', c))
+            } else if (c < 127) {
+                result.append(character)
+            } else {
+                result.append(String.format('\\u%04x', c))
+            }
+        }
+        result.append('"').toString()
+    }
+}
+
+def generateGenres = tasks.register('generateGenres', GenerateGenres) {
+    description = 'Validates the genre catalog and generates the Genre enum from it.'
+    catalog = layout.projectDirectory.file('catalog/genres.json')
+    schema = layout.projectDirectory.file('catalog/genres.schema.json')
+    outputDirectory = layout.buildDirectory.dir('generated/sources/genres/java/main')
+}
+
+sourceSets.main.java.srcDir(generateGenres)
+
+// Lists the libraries embedded in the runnable jar, and signs that list.
+abstract class SignLibraries extends DefaultTask {
+
+    @InputFile
+    abstract RegularFileProperty getRunnableJar()
+
+    @InputFile
+    abstract RegularFileProperty getPrivateKey()
+
+    @InputFile
+    abstract RegularFileProperty getCertificate()
+
+    @Internal
+    abstract Property<String> getPassword()
+
+    @OutputFile
+    abstract RegularFileProperty getLibraryList()
+
+    @OutputFile
+    abstract RegularFileProperty getSignature()
+
+    @TaskAction
+    void sign() {
+        File list = libraryList.get().asFile
+        File signed = signature.get().asFile
+        // Never leave the list or signature of an earlier jar behind if this task fails.
+        [list, signed].each { java.nio.file.Files.deleteIfExists(it.toPath()) }
+
+        byte[] content = listLibraries(runnableJar.get().asFile)
+        byte[] cms = signDetached(content)
+        list.bytes = content
+        signed.bytes = cms
+    }
+
+    byte[] listLibraries(File jar) {
+        def libraries = new TreeMap<String, String>()
+        new java.util.zip.ZipFile(jar).withCloseable { zip ->
+            zip.entries().each { entry ->
+                if (!entry.directory && entry.name.startsWith('BOOT-INF/lib/')) {
+                    byte[] bytes = zip.getInputStream(entry).withCloseable { it.readAllBytes() }
+                    String sha256 = java.security.MessageDigest.getInstance('SHA-256').digest(bytes).encodeHex()
+                    libraries.put(entry.name.substring('BOOT-INF/lib/'.length()), sha256)
+                }
+            }
+        }
+        def json = groovy.json.JsonOutput.toJson(libraries.collect { name, sha256 -> [file: name, sha256: sha256] })
+        return groovy.json.JsonOutput.prettyPrint(json).getBytes('UTF-8')
+    }
+
+    byte[] signDetached(byte[] content) {
+        def certificateHolder = readPem(certificate.get().asFile)
+        def key = decryptKey(privateKey.get().asFile)
+
+        def signer = new org.bouncycastle.operator.jcajce.JcaContentSignerBuilder('SHA256withRSA').build(key)
+        def digests = new org.bouncycastle.operator.jcajce.JcaDigestCalculatorProviderBuilder().build()
+        def generator = new org.bouncycastle.cms.CMSSignedDataGenerator()
+        generator.addSignerInfoGenerator(
+                new org.bouncycastle.cms.jcajce.JcaSignerInfoGeneratorBuilder(digests).build(signer, certificateHolder))
+        generator.addCertificate(certificateHolder)
+        def data = generator.generate(new org.bouncycastle.cms.CMSProcessableByteArray(content), false)
+
+        // Fails if the key and the certificate do not belong together.
+        def verifier = new org.bouncycastle.cms.jcajce.JcaSimpleSignerInfoVerifierBuilder().build(certificateHolder)
+        def signerInfo = data.signerInfos.signers.first()
+        def check = new org.bouncycastle.cms.CMSSignedData(
+                new org.bouncycastle.cms.CMSProcessableByteArray(content), data.toASN1Structure())
+        try {
+            if (!check.signerInfos.signers.first().verify(verifier)) {
+                throw new GradleException('The signature does not match the certificate')
+            }
+        } catch (org.bouncycastle.cms.CMSException e) {
+            throw new GradleException('The signature does not match the certificate: is it the one of this key?', e)
+        }
+        return data.getEncoded('DER')
+    }
+
+    def readPem(File file) {
+        file.withReader('US-ASCII') { new org.bouncycastle.openssl.PEMParser(it).readObject() }
+    }
+
+    // The JDK decrypts the key: it handles encrypted PKCS#8 without registering another security provider.
+    java.security.PrivateKey decryptKey(File file) {
+        byte[] der = file.withReader('US-ASCII') {
+            new org.bouncycastle.util.io.pem.PemReader(it).readPemObject().content
+        }
+        def encrypted = new javax.crypto.EncryptedPrivateKeyInfo(der)
+        // For PBES2, the parameters name the actual algorithm, such as PBEWithHmacSHA256AndAES_256.
+        String algorithm = encrypted.algName == 'PBES2' ? encrypted.algParameters.toString() : encrypted.algName
+        try {
+            def secret = javax.crypto.SecretKeyFactory.getInstance(algorithm)
+                    .generateSecret(new javax.crypto.spec.PBEKeySpec(password.get().toCharArray()))
+            def cipher = javax.crypto.Cipher.getInstance(algorithm)
+            cipher.init(javax.crypto.Cipher.DECRYPT_MODE, secret, encrypted.algParameters)
+            return java.security.KeyFactory.getInstance('RSA').generatePrivate(encrypted.getKeySpec(cipher))
+        } catch (java.security.GeneralSecurityException e) {
+            throw new GradleException('Cannot decrypt the signing key: wrong password? '
+                    + 'Set the SIGNING_PASSWORD environment variable.', e)
+        }
+    }
+}
+
+def signLibraries = tasks.register('signLibraries', SignLibraries) {
+    description = 'Writes and signs the list of the libraries embedded in the runnable jar.'
+    runnableJar = tasks.named('bootJar').flatMap { it.archiveFile }
+    privateKey = layout.projectDirectory.file('signing/key.pem')
+    certificate = layout.projectDirectory.file('signing/certificate.pem')
+    password = providers.environmentVariable('SIGNING_PASSWORD').orElse('library-demo')
+    libraryList = tasks.named('bootJar').flatMap { it.destinationDirectory.file('libraries.json') }
+    signature = tasks.named('bootJar').flatMap { it.destinationDirectory.file('libraries.json.p7s') }
+    // Run every time, so that the password is always checked.
+    outputs.upToDateWhen { false }
+}
+
+tasks.named('bootJar') {
+    finalizedBy(signLibraries)
+}

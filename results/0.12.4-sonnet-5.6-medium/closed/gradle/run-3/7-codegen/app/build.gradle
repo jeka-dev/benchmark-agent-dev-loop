@@ -1,0 +1,136 @@
+import groovy.json.JsonOutput
+import java.security.MessageDigest
+
+plugins {
+    id 'java'
+    id 'org.springframework.boot' version '4.2.1'
+    id 'io.spring.dependency-management' version '1.1.7'
+}
+
+group = 'com.example'
+version = '1.0.0'
+
+java {
+    toolchain {
+        languageVersion = JavaLanguageVersion.of(21)
+    }
+}
+
+// Code generators run by the build. Their libraries are not part of the application.
+sourceSets {
+    generator
+}
+
+repositories {
+    mavenCentral()
+}
+
+dependencies {
+    implementation 'org.springframework.boot:spring-boot-starter-webmvc'
+    implementation 'org.springframework.boot:spring-boot-starter-data-jpa'
+    implementation 'org.springframework.boot:spring-boot-starter-validation'
+    implementation 'org.apache.commons:commons-csv:1.14.1'
+    implementation 'org.mapstruct:mapstruct:1.6.3'
+    annotationProcessor 'org.mapstruct:mapstruct-processor:1.6.3'
+    runtimeOnly 'com.h2database:h2'
+
+    testImplementation 'org.springframework.boot:spring-boot-starter-webmvc-test'
+    testRuntimeOnly 'org.junit.platform:junit-platform-launcher'
+
+    generatorImplementation 'com.networknt:json-schema-validator:3.0.9'
+}
+
+tasks.named('test') {
+    useJUnitPlatform()
+}
+
+// Only produce the runnable (boot) jar, not the additional plain jar.
+tasks.named('jar') {
+    enabled = false
+}
+
+// Downloads the Bootstrap icons, keeps the book*.svg ones and writes an index of them.
+abstract class FetchIcons extends DefaultTask {
+
+    @Input
+    abstract Property<String> getUrl()
+
+    @Input
+    abstract Property<String> getSha256()
+
+    @OutputDirectory
+    abstract DirectoryProperty getOutputDirectory()
+
+    @Inject
+    abstract FileSystemOperations getFiles()
+
+    @Inject
+    abstract ArchiveOperations getArchives()
+
+    @TaskAction
+    void fetch() {
+        def archive = new File(temporaryDir, 'icons.zip')
+        def connection = new URI(url.get()).toURL().openConnection()
+        connection.connectTimeout = 30_000
+        connection.readTimeout = 60_000
+        connection.inputStream.withCloseable { input ->
+            archive.withOutputStream { output -> output << input }
+        }
+
+        // Verified before anything is read from the archive.
+        def actual = MessageDigest.getInstance('SHA-256').digest(archive.bytes).encodeHex().toString()
+        if (actual != sha256.get()) {
+            throw new GradleException("SHA-256 mismatch for ${url.get()}: expected ${sha256.get()}, got ${actual}")
+        }
+
+        def icons = outputDirectory.get().dir('static/icons').asFile
+        // sync also removes anything left over from an earlier run.
+        files.sync {
+            from(archives.zipTree(archive)) {
+                include { !it.directory && it.name.startsWith('book') && it.name.endsWith('.svg') }
+                eachFile { it.path = it.name }
+                includeEmptyDirs = false
+                duplicatesStrategy = DuplicatesStrategy.FAIL
+            }
+            into(icons)
+        }
+
+        def names = icons.list().toList().sort()
+        if (names.empty) {
+            throw new GradleException("No book*.svg icon found in ${url.get()}")
+        }
+        new File(icons, 'index.json').setText(JsonOutput.toJson(names), 'UTF-8')
+    }
+}
+
+def fetchIcons = tasks.register('fetchIcons', FetchIcons) {
+    description = 'Downloads the icons embedded in the application.'
+    url = 'https://github.com/twbs/icons/releases/download/v1.11.3/bootstrap-icons-1.11.3.zip'
+    sha256 = '100a3d6bd8484d52010b44fa81a2d5b5653f6ddffc20ed6eb346f6517ab64e4f'
+    outputDirectory = layout.buildDirectory.dir('generated/icons')
+}
+
+// The generated directory is a resource root, so the build runs the task and the jar includes its output.
+sourceSets.main.resources.srcDir(fetchIcons)
+
+tasks.withType(JavaCompile).configureEach {
+    options.encoding = 'UTF-8'
+}
+
+// Validates the genres against their schema and generates the Genre enum from them.
+def generateGenres = tasks.register('generateGenres', JavaExec) {
+    description = 'Generates the Genre enum from catalog/genres.json.'
+    def data = layout.projectDirectory.file('catalog/genres.json')
+    def schema = layout.projectDirectory.file('catalog/genres.schema.json')
+    def output = layout.buildDirectory.dir('generated/sources/genres')
+    inputs.files(data, schema)
+    outputs.dir(output)
+
+    classpath = sourceSets.generator.runtimeClasspath
+    mainClass = 'com.example.library.generator.GenreGenerator'
+    javaLauncher = javaToolchains.launcherFor(java.toolchain)
+    args data.asFile, schema.asFile, output.get().asFile
+}
+
+// As a source directory, the output is compiled with the application, which runs the task first.
+sourceSets.main.java.srcDir(generateGenres)

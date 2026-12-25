@@ -1,0 +1,128 @@
+import groovy.json.JsonOutput
+
+import java.net.http.HttpClient
+import java.net.http.HttpRequest
+import java.net.http.HttpResponse
+import java.nio.file.Files
+import java.security.MessageDigest
+import java.time.Duration
+import java.util.zip.ZipFile
+
+plugins {
+    id 'java'
+    id 'org.springframework.boot' version '4.2.1'
+    id 'io.spring.dependency-management' version '1.1.7'
+}
+
+group = 'com.example'
+version = '1.0.0'
+
+java {
+    toolchain {
+        languageVersion = JavaLanguageVersion.of(21)
+    }
+}
+
+repositories {
+    mavenCentral()
+}
+
+dependencies {
+    implementation 'org.springframework.boot:spring-boot-starter-webmvc'
+    implementation 'org.springframework.boot:spring-boot-starter-data-jpa'
+    implementation 'org.springframework.boot:spring-boot-starter-validation'
+    implementation 'org.apache.commons:commons-csv:1.14.1'
+    implementation 'org.mapstruct:mapstruct:1.6.3'
+    annotationProcessor 'org.mapstruct:mapstruct-processor:1.6.3'
+    runtimeOnly 'com.h2database:h2'
+
+    testImplementation 'org.springframework.boot:spring-boot-starter-webmvc-test'
+    testRuntimeOnly 'org.junit.platform:junit-platform-launcher'
+}
+
+tasks.named('test') {
+    useJUnitPlatform()
+}
+
+// Produce only the executable jar.
+tasks.named('jar') {
+    enabled = false
+}
+
+tasks.withType(JavaCompile).configureEach {
+    // Fail the build if a DTO property is left unmapped.
+    options.compilerArgs << '-Amapstruct.unmappedTargetPolicy=ERROR'
+}
+
+/** Downloads an icon archive, verifies it, and extracts the book icons with an index of their names. */
+abstract class FetchIcons extends DefaultTask {
+
+    @Input
+    abstract Property<String> getUrl()
+
+    @Input
+    abstract Property<String> getSha256()
+
+    @OutputDirectory
+    abstract DirectoryProperty getOutputDirectory()
+
+    @TaskAction
+    void fetch() {
+        File archive = new File(temporaryDir, 'icons.zip')
+        download(archive)
+
+        // Verified before the archive is opened.
+        String actual = MessageDigest.getInstance('SHA-256').digest(archive.bytes).encodeHex().toString()
+        if (actual != sha256.get()) {
+            throw new GradleException("SHA-256 mismatch for ${url.get()}: expected ${sha256.get()}, got ${actual}")
+        }
+
+        File root = outputDirectory.get().asFile
+        root.deleteDir()
+        File icons = new File(root, 'static/icons')
+        Files.createDirectories(icons.toPath())
+
+        def names = new TreeSet<String>()
+        new ZipFile(archive).withCloseable { zip ->
+            zip.entries().each { entry ->
+                // Only the file name is used, so an entry cannot be written outside the icon directory.
+                String name = entry.name.substring(entry.name.lastIndexOf('/') + 1)
+                if (!entry.directory && name.startsWith('book') && name.endsWith('.svg')) {
+                    if (!names.add(name)) {
+                        throw new GradleException("The archive holds more than one ${name}")
+                    }
+                    zip.getInputStream(entry).withCloseable { Files.copy(it, new File(icons, name).toPath()) }
+                }
+            }
+        }
+        if (names.empty) {
+            throw new GradleException('The archive holds no book icons')
+        }
+        new File(icons, 'index.json').setText(JsonOutput.toJson(names as List), 'UTF-8')
+    }
+
+    private void download(File target) {
+        HttpClient.newBuilder()
+                .followRedirects(HttpClient.Redirect.NORMAL)
+                .connectTimeout(Duration.ofSeconds(30))
+                .build()
+                .withCloseable { client ->
+                    def request = HttpRequest.newBuilder(URI.create(url.get())).timeout(Duration.ofMinutes(2)).build()
+                    def response = client.send(request, HttpResponse.BodyHandlers.ofFile(target.toPath()))
+                    if (response.statusCode() != 200) {
+                        throw new GradleException("Download of ${url.get()} failed: HTTP ${response.statusCode()}")
+                    }
+                }
+    }
+}
+
+def fetchIcons = tasks.register('fetchIcons', FetchIcons) {
+    url = 'https://github.com/twbs/icons/releases/download/v1.11.3/bootstrap-icons-1.11.3.zip'
+    sha256 = '100a3d6bd8484d52010b44fa81a2d5b5653f6ddffc20ed6eb346f6517ab64e4f'
+    outputDirectory = layout.buildDirectory.dir('generated/icons')
+}
+
+// Makes the icons part of the application resources, and therefore of the jar.
+tasks.named('processResources') {
+    from(fetchIcons)
+}

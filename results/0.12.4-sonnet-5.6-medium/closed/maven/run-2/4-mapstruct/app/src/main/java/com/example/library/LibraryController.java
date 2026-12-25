@@ -1,0 +1,119 @@
+package com.example.library;
+
+import jakarta.validation.Valid;
+import jakarta.validation.Validator;
+import jakarta.validation.constraints.NotBlank;
+import jakarta.validation.constraints.Size;
+import jakarta.servlet.http.HttpServletResponse;
+import java.io.IOException;
+import java.nio.charset.Charset;
+import java.nio.charset.StandardCharsets;
+import java.util.List;
+import org.springframework.http.HttpHeaders;
+import org.springframework.http.HttpStatus;
+import org.springframework.http.MediaType;
+import org.springframework.http.ResponseEntity;
+import org.springframework.web.bind.MethodArgumentNotValidException;
+import org.springframework.web.bind.annotation.ExceptionHandler;
+import org.springframework.web.bind.annotation.GetMapping;
+import org.springframework.web.bind.annotation.PathVariable;
+import org.springframework.web.bind.annotation.PostMapping;
+import org.springframework.web.bind.annotation.RequestBody;
+import org.springframework.web.bind.annotation.RequestHeader;
+import org.springframework.web.bind.annotation.ResponseStatus;
+import org.springframework.web.bind.annotation.RestController;
+import org.springframework.web.server.ResponseStatusException;
+
+@RestController
+public class LibraryController {
+
+    record BookRequest(@NotBlank @Size(max = 255) String title, @NotBlank @Size(max = 255) String author) {
+    }
+
+    record LoanRequest(@NotBlank @Size(max = 255) String borrower) {
+    }
+
+    record ImportResponse(int imported) {
+    }
+
+    private static final MediaType CSV_UTF8 = new MediaType("text", "csv", StandardCharsets.UTF_8);
+
+    private final LibraryService library;
+    private final Validator validator;
+    private final BookMapper bookMapper;
+    private final LoanMapper loanMapper;
+
+    public LibraryController(LibraryService library, Validator validator, BookMapper bookMapper,
+            LoanMapper loanMapper) {
+        this.library = library;
+        this.validator = validator;
+        this.bookMapper = bookMapper;
+        this.loanMapper = loanMapper;
+    }
+
+    @GetMapping("/books/export")
+    ResponseEntity<byte[]> exportBooks() {
+        byte[] csv = BookCsv.write(bookMapper.toDtos(library.listBooks())).getBytes(StandardCharsets.UTF_8);
+        return ResponseEntity.ok().contentType(CSV_UTF8).body(csv);
+    }
+
+    @PostMapping(path = "/books/import", consumes = "text/csv")
+    @ResponseStatus(HttpStatus.CREATED)
+    ImportResponse importBooks(@RequestHeader HttpHeaders headers, @RequestBody byte[] body) {
+        Charset charset = headers.getContentType().getCharset();
+        List<BookRequest> requests = BookCsv.read(body, charset != null ? charset : StandardCharsets.UTF_8);
+        // Check every line before saving any, with the same rules as POST /books.
+        // A blank value on any line takes precedence over other invalid values.
+        var violations = requests.stream().flatMap(r -> validator.validate(r).stream()).toList();
+        if (!violations.isEmpty()) {
+            boolean blank = violations.stream()
+                    .anyMatch(v -> v.getConstraintDescriptor().getAnnotation() instanceof NotBlank);
+            throw new ResponseStatusException(blank ? HttpStatus.UNPROCESSABLE_CONTENT : HttpStatus.BAD_REQUEST);
+        }
+        List<Book> books = requests.stream().map(r -> new Book(r.title(), r.author())).toList();
+        return new ImportResponse(library.addBooks(books));
+    }
+
+    @PostMapping("/books")
+    @ResponseStatus(HttpStatus.CREATED)
+    BookDto addBook(@Valid @RequestBody(required = false) BookRequest request) {
+        requireBody(request);
+        return bookMapper.toDto(library.addBook(request.title(), request.author()));
+    }
+
+    @GetMapping("/books")
+    List<BookDto> listBooks() {
+        return bookMapper.toDtos(library.listBooks());
+    }
+
+    @GetMapping("/books/{id}")
+    BookDto getBook(@PathVariable Long id) {
+        return bookMapper.toDto(library.getBook(id));
+    }
+
+    @PostMapping("/books/{id}/loans")
+    @ResponseStatus(HttpStatus.CREATED)
+    LoanDto borrow(@PathVariable Long id, @Valid @RequestBody(required = false) LoanRequest request) {
+        requireBody(request);
+        return loanMapper.toDto(library.borrow(id, request.borrower()));
+    }
+
+    @PostMapping("/loans/{id}/return")
+    LoanDto returnLoan(@PathVariable Long id) {
+        return loanMapper.toDto(library.returnLoan(id));
+    }
+
+    /** Answers 422 if a value is missing or blank, and 400 for any other invalid value. */
+    @ExceptionHandler
+    void handleInvalidRequest(MethodArgumentNotValidException e, HttpServletResponse response) throws IOException {
+        boolean blank = e.getFieldErrors().stream().anyMatch(error -> "NotBlank".equals(error.getCode()));
+        response.sendError((blank ? HttpStatus.UNPROCESSABLE_CONTENT : HttpStatus.BAD_REQUEST).value());
+    }
+
+    /** Without a body, all the values are missing. */
+    private static void requireBody(Object request) {
+        if (request == null) {
+            throw new ResponseStatusException(HttpStatus.UNPROCESSABLE_CONTENT);
+        }
+    }
+}

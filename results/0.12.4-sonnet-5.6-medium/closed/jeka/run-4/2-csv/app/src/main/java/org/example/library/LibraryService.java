@@ -1,0 +1,64 @@
+package org.example.library;
+
+import org.springframework.data.domain.Sort;
+import org.springframework.http.HttpStatus;
+import org.springframework.stereotype.Service;
+import org.springframework.transaction.annotation.Transactional;
+import org.springframework.web.server.ResponseStatusException;
+
+import java.util.List;
+
+@Service
+@Transactional
+public class LibraryService {
+
+    private final BookRepository books;
+    private final LoanRepository loans;
+
+    public LibraryService(BookRepository books, LoanRepository loans) {
+        this.books = books;
+        this.loans = loans;
+    }
+
+    public Book addBook(String title, String author) {
+        return books.save(new Book(title, author));
+    }
+
+    /** Saves all the books in one transaction: either all of them are created or none. */
+    public int addBooks(List<Book> newBooks) {
+        return books.saveAll(newBooks).size();
+    }
+
+    @Transactional(readOnly = true)
+    public List<Book> listBooks() {
+        return books.findAll(Sort.by("id"));
+    }
+
+    @Transactional(readOnly = true)
+    public Book getBook(Long id) {
+        return books.findById(id).orElseThrow(() -> notFound("Book", id));
+    }
+
+    public Loan borrow(Long bookId, String borrower) {
+        Book book = books.findForUpdate(bookId).orElseThrow(() -> notFound("Book", bookId));
+        if (!book.isAvailable()) {
+            throw new ResponseStatusException(HttpStatus.CONFLICT, "Book " + bookId + " is already on loan");
+        }
+        book.markBorrowed();
+        return loans.save(new Loan(book, borrower));
+    }
+
+    public Loan returnLoan(Long loanId) {
+        Loan loan = loans.findForUpdate(loanId).orElseThrow(() -> notFound("Loan", loanId));
+        if (loan.isReturned()) {
+            throw new ResponseStatusException(HttpStatus.CONFLICT, "Loan " + loanId + " is already returned");
+        }
+        loan.markReturned();
+        loan.getBook().markReturned();
+        return loan;
+    }
+
+    private static ResponseStatusException notFound(String type, Long id) {
+        return new ResponseStatusException(HttpStatus.NOT_FOUND, type + " " + id + " not found");
+    }
+}

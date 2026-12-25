@@ -1,0 +1,122 @@
+plugins {
+    id 'java'
+    id 'org.springframework.boot' version '4.2.1'
+}
+
+group = 'com.example'
+version = '1.0.0'
+
+java {
+    toolchain {
+        languageVersion = JavaLanguageVersion.of(21)
+    }
+}
+
+repositories {
+    mavenCentral()
+}
+
+dependencies {
+    implementation platform(org.springframework.boot.gradle.plugin.SpringBootPlugin.BOM_COORDINATES)
+
+    implementation 'org.springframework.boot:spring-boot-starter-webmvc'
+    implementation 'org.springframework.boot:spring-boot-starter-data-jpa'
+    implementation 'org.springframework.boot:spring-boot-starter-validation'
+    implementation 'org.apache.commons:commons-csv:1.14.1'
+    implementation 'org.mapstruct:mapstruct:1.6.3'
+    annotationProcessor 'org.mapstruct:mapstruct-processor:1.6.3'
+    runtimeOnly 'com.h2database:h2'
+
+    testImplementation 'org.springframework.boot:spring-boot-starter-webmvc-test'
+    testRuntimeOnly 'org.junit.platform:junit-platform-launcher'
+}
+
+// Produce only the executable jar: build/libs/library.jar
+tasks.named('jar') {
+    enabled = false
+}
+
+tasks.named('bootJar') {
+    archiveFileName = 'library.jar'
+}
+
+// Fail the build if a DTO field would be left unmapped.
+tasks.named('compileJava') {
+    options.compilerArgs << '-Amapstruct.unmappedTargetPolicy=ERROR'
+}
+
+tasks.named('test') {
+    useJUnitPlatform()
+}
+
+// Downloads the Bootstrap Icons release, verifies it, and packages the book*.svg icons under /static/icons.
+abstract class FetchIcons extends DefaultTask {
+
+    @Input
+    abstract Property<String> getUrl()
+
+    @Input
+    abstract Property<String> getSha256()
+
+    @OutputDirectory
+    abstract DirectoryProperty getOutputDirectory()
+
+    @TaskAction
+    void fetch() {
+        File archive = new File(temporaryDir, 'icons.zip')
+        def connection = new URI(url.get()).toURL().openConnection()
+        connection.connectTimeout = 30_000
+        connection.readTimeout = 60_000
+        connection.inputStream.withCloseable { input ->
+            archive.withOutputStream { output -> input.transferTo(output) }
+        }
+
+        // Verify before anything in the archive is read.
+        String actual = java.security.MessageDigest.getInstance('SHA-256').digest(archive.bytes).encodeHex().toString()
+        if (actual != sha256.get()) {
+            throw new GradleException("SHA-256 mismatch for ${url.get()}: expected ${sha256.get()}, got ${actual}")
+        }
+
+        File root = outputDirectory.get().asFile
+        deleteRecursively(root)
+        File icons = new File(root, 'static/icons')
+        icons.mkdirs()
+
+        def names = new TreeSet<String>()
+        new java.util.zip.ZipFile(archive).withCloseable { zip ->
+            zip.entries().each { entry ->
+                // Only the file name is used, so an entry cannot be written outside the icons directory.
+                String name = entry.name.tokenize('/').last()
+                if (!entry.directory && name.startsWith('book') && name.endsWith('.svg')) {
+                    if (!names.add(name)) {
+                        throw new GradleException("The archive holds more than one file named ${name}")
+                    }
+                    zip.getInputStream(entry).withCloseable { input ->
+                        new File(icons, name).withOutputStream { output -> input.transferTo(output) }
+                    }
+                }
+            }
+        }
+        if (names.empty) {
+            throw new GradleException('The archive holds no book*.svg icons')
+        }
+        new File(icons, 'index.json').setText(groovy.json.JsonOutput.toJson(names as List), 'UTF-8')
+    }
+
+    private static void deleteRecursively(File directory) {
+        if (directory.exists() && !directory.deleteDir()) {
+            throw new GradleException("Could not delete ${directory}")
+        }
+    }
+}
+
+def fetchIcons = tasks.register('fetchIcons', FetchIcons) {
+    description = 'Downloads and verifies the book icons that are packaged into the jar.'
+    url = 'https://github.com/twbs/icons/releases/download/v1.11.3/bootstrap-icons-1.11.3.zip'
+    sha256 = '100a3d6bd8484d52010b44fa81a2d5b5653f6ddffc20ed6eb346f6517ab64e4f'
+    outputDirectory = layout.buildDirectory.dir('generated/icons')
+}
+
+tasks.named('processResources') {
+    from(fetchIcons)
+}

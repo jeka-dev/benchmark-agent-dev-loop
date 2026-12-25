@@ -1,0 +1,120 @@
+import org.springframework.boot.gradle.plugin.SpringBootPlugin
+
+plugins {
+    id 'java'
+    id 'org.springframework.boot' version '4.2.1'
+}
+
+group = 'com.example'
+version = '1.0.0'
+
+java {
+    toolchain {
+        languageVersion = JavaLanguageVersion.of(21)
+    }
+}
+
+repositories {
+    mavenCentral()
+}
+
+dependencies {
+    implementation platform(SpringBootPlugin.BOM_COORDINATES)
+    implementation 'org.springframework.boot:spring-boot-starter-webmvc'
+    implementation 'org.springframework.boot:spring-boot-starter-data-jpa'
+    implementation 'org.springframework.boot:spring-boot-starter-validation'
+    implementation 'org.apache.commons:commons-csv:1.14.1'
+    implementation 'org.mapstruct:mapstruct:1.6.3'
+    annotationProcessor 'org.mapstruct:mapstruct-processor:1.6.3'
+    runtimeOnly 'com.h2database:h2'
+
+    testImplementation 'org.springframework.boot:spring-boot-starter-webmvc-test'
+    testRuntimeOnly 'org.junit.platform:junit-platform-launcher'
+}
+
+tasks.named('test') {
+    // read by GenreApiTest
+    inputs.file('catalog/genres.json')
+    useJUnitPlatform()
+}
+
+// Only produce the executable jar: build/libs/library.jar
+tasks.named('jar') {
+    enabled = false
+}
+
+tasks.named('bootJar') {
+    archiveFileName = 'library.jar'
+}
+
+// Downloads the Bootstrap Icons release, checks it, and generates the /icons static resources.
+abstract class FetchIcons extends DefaultTask {
+
+    @Input
+    abstract Property<String> getUrl()
+
+    @Input
+    abstract Property<String> getSha256()
+
+    @OutputDirectory
+    abstract DirectoryProperty getOutputDirectory()
+
+    @Inject
+    abstract ArchiveOperations getArchives()
+
+    @Inject
+    abstract FileSystemOperations getFiles()
+
+    @TaskAction
+    void fetch() {
+        def zip = new File(temporaryDir, 'icons.zip')
+        def connection = new URI(url.get()).toURL().openConnection()
+        connection.connectTimeout = 30_000
+        connection.readTimeout = 60_000
+        connection.inputStream.withStream { input ->
+            zip.withOutputStream { output -> input.transferTo(output) }
+        }
+
+        def actual = java.security.MessageDigest.getInstance('SHA-256').digest(zip.bytes).encodeHex().toString()
+        if (actual != sha256.get()) {
+            throw new GradleException("SHA-256 mismatch for ${url.get()}: expected ${sha256.get()}, got ${actual}")
+        }
+
+        def icons = outputDirectory.dir('static/icons').get().asFile
+        // sync also removes whatever an earlier run left in the directory
+        files.sync {
+            from(archives.zipTree(zip)) {
+                include '**/book*.svg'
+                eachFile { path = name } // drop the folders inside the zip
+                includeEmptyDirs = false
+            }
+            duplicatesStrategy = DuplicatesStrategy.FAIL
+            into icons
+        }
+
+        def names = icons.list().toList().sort()
+        if (names.isEmpty()) {
+            throw new GradleException("No book*.svg icons found in ${url.get()}")
+        }
+        new File(icons, 'index.json').setText(groovy.json.JsonOutput.toJson(names), 'UTF-8')
+    }
+}
+
+def fetchIcons = tasks.register('fetchIcons', FetchIcons) {
+    url = 'https://github.com/twbs/icons/releases/download/v1.11.3/bootstrap-icons-1.11.3.zip'
+    sha256 = '100a3d6bd8484d52010b44fa81a2d5b5653f6ddffc20ed6eb346f6517ab64e4f'
+    outputDirectory = layout.buildDirectory.dir('generated/icons')
+}
+
+// As a resource directory produced by the task, it makes every build that needs resources run it first.
+sourceSets.main.resources.srcDir(fetchIcons)
+
+// The Genre enum is generated from the catalog, after validating it (see buildSrc).
+def generateGenres = tasks.register('generateGenres', GenerateGenres) {
+    catalog = layout.projectDirectory.file('catalog/genres.json')
+    schema = layout.projectDirectory.file('catalog/genres.schema.json')
+    outputDirectory = layout.buildDirectory.dir('generated/sources/genres')
+}
+
+// As a source directory produced by the task, it makes compilation run it first.
+sourceSets.main.java.srcDir(generateGenres)

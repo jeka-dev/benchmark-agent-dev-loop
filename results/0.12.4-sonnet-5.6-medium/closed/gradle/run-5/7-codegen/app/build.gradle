@@ -1,0 +1,281 @@
+import com.networknt.schema.SchemaRegistry
+import com.networknt.schema.SpecificationVersion
+import groovy.json.JsonOutput
+
+import java.net.http.HttpClient
+import java.net.http.HttpRequest
+import java.net.http.HttpResponse
+import java.nio.file.Files
+import java.security.MessageDigest
+import java.time.Duration
+import java.util.zip.ZipFile
+import tools.jackson.core.StreamReadFeature
+import tools.jackson.databind.JsonNode
+import tools.jackson.databind.json.JsonMapper
+
+buildscript {
+    repositories {
+        mavenCentral()
+    }
+    dependencies {
+        // Used by the generateGenres task only: not a dependency of the application.
+        classpath 'com.networknt:json-schema-validator:3.0.9'
+    }
+}
+
+plugins {
+    id 'java'
+    id 'org.springframework.boot' version '4.2.1'
+    id 'io.spring.dependency-management' version '1.1.7'
+}
+
+group = 'com.example'
+version = '1.0.0'
+
+java {
+    toolchain {
+        languageVersion = JavaLanguageVersion.of(21)
+    }
+}
+
+repositories {
+    mavenCentral()
+}
+
+dependencies {
+    implementation 'org.springframework.boot:spring-boot-starter-webmvc'
+    implementation 'org.springframework.boot:spring-boot-starter-data-jpa'
+    implementation 'org.springframework.boot:spring-boot-starter-validation'
+    implementation 'org.apache.commons:commons-csv:1.14.1'
+    implementation 'org.mapstruct:mapstruct:1.6.3'
+    annotationProcessor 'org.mapstruct:mapstruct-processor:1.6.3'
+    runtimeOnly 'com.h2database:h2'
+
+    testImplementation 'org.springframework.boot:spring-boot-starter-webmvc-test'
+    testRuntimeOnly 'org.junit.platform:junit-platform-launcher'
+}
+
+tasks.named('test') {
+    useJUnitPlatform()
+}
+
+// Produce only the executable jar.
+tasks.named('jar') {
+    enabled = false
+}
+
+tasks.withType(JavaCompile).configureEach {
+    // Fail the build if a DTO property is left unmapped.
+    options.compilerArgs << '-Amapstruct.unmappedTargetPolicy=ERROR'
+}
+
+/** Downloads an icon archive, verifies it, and extracts the book icons with an index of their names. */
+abstract class FetchIcons extends DefaultTask {
+
+    @Input
+    abstract Property<String> getUrl()
+
+    @Input
+    abstract Property<String> getSha256()
+
+    @OutputDirectory
+    abstract DirectoryProperty getOutputDirectory()
+
+    @TaskAction
+    void fetch() {
+        File archive = new File(temporaryDir, 'icons.zip')
+        download(archive)
+
+        // Verified before the archive is opened.
+        String actual = MessageDigest.getInstance('SHA-256').digest(archive.bytes).encodeHex().toString()
+        if (actual != sha256.get()) {
+            throw new GradleException("SHA-256 mismatch for ${url.get()}: expected ${sha256.get()}, got ${actual}")
+        }
+
+        File root = outputDirectory.get().asFile
+        root.deleteDir()
+        File icons = new File(root, 'static/icons')
+        Files.createDirectories(icons.toPath())
+
+        def names = new TreeSet<String>()
+        new ZipFile(archive).withCloseable { zip ->
+            zip.entries().each { entry ->
+                // Only the file name is used, so an entry cannot be written outside the icon directory.
+                String name = entry.name.substring(entry.name.lastIndexOf('/') + 1)
+                if (!entry.directory && name.startsWith('book') && name.endsWith('.svg')) {
+                    if (!names.add(name)) {
+                        throw new GradleException("The archive holds more than one ${name}")
+                    }
+                    zip.getInputStream(entry).withCloseable { Files.copy(it, new File(icons, name).toPath()) }
+                }
+            }
+        }
+        if (names.empty) {
+            throw new GradleException('The archive holds no book icons')
+        }
+        new File(icons, 'index.json').setText(JsonOutput.toJson(names as List), 'UTF-8')
+    }
+
+    private void download(File target) {
+        HttpClient.newBuilder()
+                .followRedirects(HttpClient.Redirect.NORMAL)
+                .connectTimeout(Duration.ofSeconds(30))
+                .build()
+                .withCloseable { client ->
+                    def request = HttpRequest.newBuilder(URI.create(url.get())).timeout(Duration.ofMinutes(2)).build()
+                    def response = client.send(request, HttpResponse.BodyHandlers.ofFile(target.toPath()))
+                    if (response.statusCode() != 200) {
+                        throw new GradleException("Download of ${url.get()} failed: HTTP ${response.statusCode()}")
+                    }
+                }
+    }
+}
+
+def fetchIcons = tasks.register('fetchIcons', FetchIcons) {
+    url = 'https://github.com/twbs/icons/releases/download/v1.11.3/bootstrap-icons-1.11.3.zip'
+    sha256 = '100a3d6bd8484d52010b44fa81a2d5b5653f6ddffc20ed6eb346f6517ab64e4f'
+    outputDirectory = layout.buildDirectory.dir('generated/icons')
+}
+
+// Makes the icons part of the application resources, and therefore of the jar.
+tasks.named('processResources') {
+    from(fetchIcons)
+}
+
+/** Validates the genre catalog against its JSON Schema, and generates the Genre enum from it. */
+abstract class GenerateGenres extends DefaultTask {
+
+    @InputFile
+    @PathSensitive(PathSensitivity.NONE)
+    abstract RegularFileProperty getCatalog()
+
+    @InputFile
+    @PathSensitive(PathSensitivity.NONE)
+    abstract RegularFileProperty getSchema()
+
+    @OutputDirectory
+    abstract DirectoryProperty getOutputDirectory()
+
+    @TaskAction
+    void generate() {
+        File root = outputDirectory.get().asFile
+        // Removed first, so that no source generated from an earlier catalog remains if this one is rejected.
+        root.deleteDir()
+
+        JsonNode genres = read(catalog.get().asFile)
+        validate(genres)
+
+        File target = new File(root, 'com/example/library/Genre.java')
+        target.parentFile.mkdirs()
+        target.setText(source(genres), 'UTF-8')
+    }
+
+    private static JsonNode read(File file) {
+        // A repeated property would otherwise silently replace the earlier value.
+        def mapper = JsonMapper.builder().enable(StreamReadFeature.STRICT_DUPLICATE_DETECTION).build()
+        try {
+            return mapper.readTree(file.bytes)
+        } catch (Exception e) {
+            throw new GradleException("${file.name} is not valid JSON: ${e.message}", e)
+        }
+    }
+
+    private void validate(JsonNode genres) {
+        String name = catalog.get().asFile.name
+        def registry = SchemaRegistry.withDefaultDialect(SpecificationVersion.DRAFT_2020_12)
+        def errors = registry.getSchema(read(schema.get().asFile)).validate(genres)
+                .collect { "  at '${it.instanceLocation}': ${it.message}" }
+
+        // The schema cannot require unique codes, but two enum constants cannot share a name.
+        if (errors.empty) {
+            def seen = new HashSet<String>()
+            genres.values().each {
+                String code = it.get('code').stringValue()
+                if (!seen.add(code)) {
+                    errors << "  the code ${code} is used more than once".toString()
+                }
+            }
+        }
+        if (!errors.empty) {
+            throw new GradleException("${name} is not valid:\n" + errors.join('\n'))
+        }
+    }
+
+    private static String source(JsonNode genres) {
+        String constants = genres.values().collect { genre ->
+            String code = genre.get('code').stringValue()
+            String label = literal(genre.get('label').stringValue())
+            int shelf = genre.get('shelf').intValue()
+            boolean restricted = genre.has('restricted') && genre.get('restricted').booleanValue()
+            String minAge = genre.has('minAge') ? genre.get('minAge').intValue().toString() : 'null'
+            "    ${code}(${label}, ${shelf}, ${restricted}, ${minAge})"
+        }.join(',\n')
+
+        return """\
+// Generated from the genre catalog by the generateGenres task. Do not edit.
+package com.example.library;
+
+public enum Genre {
+
+${constants};
+
+    private final String label;
+    private final int shelf;
+    private final boolean restricted;
+    private final Integer minAge;
+
+    Genre(String label, int shelf, boolean restricted, Integer minAge) {
+        this.label = label;
+        this.shelf = shelf;
+        this.restricted = restricted;
+        this.minAge = minAge;
+    }
+
+    public String label() {
+        return label;
+    }
+
+    public int shelf() {
+        return shelf;
+    }
+
+    public boolean restricted() {
+        return restricted;
+    }
+
+    /** The minimum age of a reader, or null if there is none. */
+    public Integer minAge() {
+        return minAge;
+    }
+}
+"""
+    }
+
+    /** A Java string literal in plain ASCII, so that it does not depend on the encoding of the compiler. */
+    private static String literal(String value) {
+        def result = new StringBuilder('"')
+        value.toCharArray().each { c ->
+            int code = (int) c
+            if (c == '"' as char || c == '\\' as char) {
+                result.append('\\').append(c)
+            } else if (code < 0x20 || code == 0x7f) {
+                // Octal: a unicode escape of a line break would be applied before the literal is read.
+                result.append(String.format('\\%03o', code))
+            } else if (code > 0x7f) {
+                result.append(String.format('\\u%04x', code))
+            } else {
+                result.append(c)
+            }
+        }
+        return result.append('"').toString()
+    }
+}
+
+def generateGenres = tasks.register('generateGenres', GenerateGenres) {
+    catalog = layout.projectDirectory.file('catalog/genres.json')
+    schema = layout.projectDirectory.file('catalog/genres.schema.json')
+    outputDirectory = layout.buildDirectory.dir('generated/sources/genres/java')
+}
+
+// Compiles the generated enum with the rest of the application.
+sourceSets.main.java.srcDir(generateGenres)
