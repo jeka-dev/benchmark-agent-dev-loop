@@ -150,7 +150,10 @@ class Clean(unittest.TestCase):
             for p in ("target/a", "module/build/a", "src/build/java/Tool.java", "src/main/java/build/A.java"):
                 (app / p).parent.mkdir(parents=True)
                 (app / p).touch()
-            bench.clean(app)
+            bench.clean(app, "maven")
+            self.assertEqual({"module/build/a", "src/build/java/Tool.java", "src/main/java/build/A.java"},
+                             {str(f.relative_to(app)) for f in app.rglob("*") if f.is_file()})
+            bench.clean(app, "gradle8")
             self.assertEqual({"src/build/java/Tool.java", "src/main/java/build/A.java"},
                              {str(f.relative_to(app)) for f in app.rglob("*") if f.is_file()})
 

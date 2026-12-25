@@ -42,7 +42,9 @@ SECRETS = ("ANTHROPIC_API_KEY", "CLAUDE_CODE_OAUTH_TOKEN")
 SERIES = ("closed", "open")
 API_HOST = "api.anthropic.com"
 STEPS = [p.stem for p in sorted((ROOT / "scenario").glob("[0-9]-*.md"))]
-BUILD_OUTPUT = {".git", "target", "build", "jeka-output", ".gradle", ".jeka-work"}
+# Of the measured tool only: with Maven, "build" may hold sources of the agent.
+BUILD_OUTPUT = {"jeka": ("jeka-output",), "maven": ("target",), "gradle": ("build",)}
+NOT_SOURCES = {".git", ".gradle", ".jeka-work"}
 PREFIX = "agentbench"
 
 
@@ -353,7 +355,7 @@ def run_agent(cfg, tool, series, out):
             add_checks(acc, build_checks(agent, tool, d, n))
             if not tests["reports"]:  # e.g. the agent ran the tests in a copy, or cleaned after them
                 tests = rerun_tests(agent, tool, d)
-            clean(app)
+            clean(app, tool)
             ok = acc["accepted"] and tests["tests"] > 0 and not tests["failures"] and not stopped
             steps.append({"step": step, "success": ok, "seconds": round(seconds, 1), "stopped_by_limit": stopped,
                           "tests": tests, "acceptance": acc, **m})
@@ -427,7 +429,7 @@ def build_checks(agent, tool, out, step):
 
     def build(name, setup, env=()):
         r = docker("exec", "-i", *env, agent, "timeout", "600", "bash", "-c",
-                   f"rm -rf {copy} && cp -r /work {copy} && cd {copy} && rm -rf target build jeka-output && {setup} "
+                   f"rm -rf {copy} && cp -r /work {copy} && cd {copy} && rm -rf {' '.join(BUILD_OUTPUT[kind(tool)])} && {setup} "
                    f"&& touch /tmp/bench-ready && {{ {PACK_COMMANDS[kind(tool)]}; }} 2>&1", check=False)
         ready = docker("exec", agent, "rm", "/tmp/bench-ready", check=False).returncode == 0
         logs.append(f"===== {name}: exit code {r.returncode}\n{r.stdout[-6000:]}")
@@ -673,11 +675,12 @@ def accept(app, out, step):
         docker("rm", "-f", name, check=False)
 
 
-def clean(app):
+def clean(app, tool):
     """Keeps the sources written by the agent, not the build output nor a nested Git repository."""
+    output = NOT_SOURCES.union(BUILD_OUTPUT[kind(tool)])
     for path in sorted(app.rglob("*")):
         in_sources = path.name != ".git" and "src" in path.relative_to(app).parts[:-1]  # e.g. src/build/java
-        if path.is_dir() and not path.is_symlink() and path.name in BUILD_OUTPUT and not in_sources:
+        if path.is_dir() and not path.is_symlink() and path.name in output and not in_sources:
             shutil.rmtree(path, ignore_errors=True)
 
 
