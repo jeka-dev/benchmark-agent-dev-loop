@@ -3,8 +3,11 @@
 What does it really cost an AI agent, in tokens and in time, to create an application and make it evolve with each build
 tool? Protocol discussed in [jeka-dev/jeka#676](https://github.com/jeka-dev/jeka/issues/676).
 
-**No publishable results yet**: `results/pilot` is a first pilot, one run per tool and per series, limited to the creation
-of the application, and `results/pilot-loop` a second one, without the last step (custom task), and `results/pilot-loop-6*` the first ones with every step. In
+**[Report](https://jeka-dev.github.io/benchmark-agent-dev-loop/)** (source: `docs/index.html`): JeKa 0.12.4, Maven and Gradle, with Opus 5.6 and
+Sonnet 5.6 at medium effort, five runs per tool in the *web closed* series. The *web open* series is not measured yet with these versions.
+
+The other folders of `results` are pilots, not to be published: `results/pilot` is limited to the creation of the application,
+`results/pilot-loop` has no custom task, and the next ones have one to three runs per tool. In
 `pilot-loop-6-jeka-0.12.1`, the agent went back to the released 0.12.0, and one run is counted as failed by mistake: its
 tests ran in a copy of the project, where the harness didn't look.
 
@@ -78,6 +81,12 @@ Boot plugin comes from another commit than `jeka_snapshot` in `config.json`: upd
 hand.
 The report leaves out the runs where the agent switched its project to another version of JeKa.
 Shared runners vary in speed: compare tokens with confidence, times with caution.
+
+### HTML report
+
+`./jeka report: generate` builds `docs/index.html` from the campaigns listed in `jeka.properties` (or `campaigns="..."`). It is written in Java
+(`jeka-src/report`), without dependency. Everything in it is computed from `results`, except the optional `note.txt` of a campaign, shown with
+the method. Run it again after each campaign.
 
 ## How to read the measures
 
