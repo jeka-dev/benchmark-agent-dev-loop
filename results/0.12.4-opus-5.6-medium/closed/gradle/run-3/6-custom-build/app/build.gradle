@@ -1,0 +1,137 @@
+import groovy.json.JsonOutput
+import java.net.http.HttpClient
+import java.net.http.HttpRequest
+import java.net.http.HttpResponse
+import java.nio.file.Files
+import java.security.MessageDigest
+import java.time.Duration
+import java.util.zip.ZipFile
+
+plugins {
+    id 'java'
+    id 'org.springframework.boot' version '4.2.1'
+}
+
+group = 'com.example'
+version = '1.0.0'
+
+java {
+    toolchain {
+        languageVersion = JavaLanguageVersion.of(21)
+    }
+}
+
+repositories {
+    mavenCentral()
+}
+
+dependencies {
+    implementation platform(org.springframework.boot.gradle.plugin.SpringBootPlugin.BOM_COORDINATES)
+    implementation 'org.springframework.boot:spring-boot-starter-webmvc'
+    implementation 'org.springframework.boot:spring-boot-starter-data-jpa'
+    implementation 'org.springframework.boot:spring-boot-starter-validation'
+    implementation 'org.apache.commons:commons-csv:1.14.1'
+    implementation 'org.mapstruct:mapstruct:1.6.3'
+    annotationProcessor 'org.mapstruct:mapstruct-processor:1.6.3'
+    runtimeOnly 'com.h2database:h2'
+
+    testImplementation 'org.springframework.boot:spring-boot-starter-webmvc-test'
+    testRuntimeOnly 'org.junit.platform:junit-platform-launcher'
+}
+
+// Only produce the executable jar, not the additional "-plain" one.
+tasks.named('jar') {
+    enabled = false
+}
+
+tasks.named('test') {
+    useJUnitPlatform()
+}
+
+/** Downloads a zip of icons, verifies it, and extracts the selected ones along with an index.json. */
+@DisableCachingByDefault(because = 'Fetches a small archive')
+abstract class FetchIcons extends DefaultTask {
+
+    @Input
+    abstract Property<String> getUrl()
+
+    @Input
+    abstract Property<String> getSha256()
+
+    /** Only the .svg files whose name starts with this prefix are kept. */
+    @Input
+    abstract Property<String> getPrefix()
+
+    /** Path of the icons inside the output directory. */
+    @Input
+    abstract Property<String> getTargetPath()
+
+    @OutputDirectory
+    abstract DirectoryProperty getOutputDirectory()
+
+    @Inject
+    abstract FileSystemOperations getFileSystem()
+
+    @TaskAction
+    void fetch() {
+        File zip = new File(temporaryDir, 'icons.zip')
+        download(zip)
+        verify(zip)
+
+        fileSystem.delete { it.delete(outputDirectory) }
+        File target = outputDirectory.dir(targetPath).get().asFile
+        target.mkdirs()
+        List<String> names = extract(zip, target)
+        new File(target, 'index.json').setText(JsonOutput.toJson(names), 'UTF-8')
+    }
+
+    private void download(File zip) {
+        HttpClient client = HttpClient.newBuilder()
+                .followRedirects(HttpClient.Redirect.NORMAL)
+                .connectTimeout(Duration.ofSeconds(30))
+                .build()
+        HttpRequest request = HttpRequest.newBuilder(URI.create(url.get())).timeout(Duration.ofMinutes(2)).build()
+        int status = client.send(request, HttpResponse.BodyHandlers.ofFile(zip.toPath())).statusCode()
+        if (status != 200) {
+            throw new GradleException("Downloading ${url.get()} failed with HTTP status ${status}")
+        }
+    }
+
+    private void verify(File zip) {
+        String actual = MessageDigest.getInstance('SHA-256').digest(zip.bytes).encodeHex().toString()
+        if (actual != sha256.get()) {
+            throw new GradleException("SHA-256 mismatch for ${url.get()}: expected ${sha256.get()}, got ${actual}")
+        }
+    }
+
+    private List<String> extract(File zip, File target) {
+        List<String> names = []
+        new ZipFile(zip).withCloseable { archive ->
+            archive.entries().each { entry ->
+                // Keep the bare file name, so that no entry can be written outside the target directory.
+                String name = entry.name.substring(entry.name.lastIndexOf('/') + 1)
+                if (!entry.directory && name.startsWith(prefix.get()) && name.endsWith('.svg')) {
+                    archive.getInputStream(entry).withCloseable { Files.copy(it, new File(target, name).toPath()) }
+                    names << name
+                }
+            }
+        }
+        if (names.empty) {
+            throw new GradleException("No ${prefix.get()}*.svg icon found in ${url.get()}")
+        }
+        return names.sort()
+    }
+}
+
+def fetchIcons = tasks.register('fetchIcons', FetchIcons) {
+    description = 'Fetches the book icons embedded in the application.'
+    group = 'build'
+    url = 'https://github.com/twbs/icons/releases/download/v1.11.3/bootstrap-icons-1.11.3.zip'
+    sha256 = '100a3d6bd8484d52010b44fa81a2d5b5653f6ddffc20ed6eb346f6517ab64e4f'
+    prefix = 'book'
+    targetPath = 'static/icons' // Spring Boot serves what is under static/
+    outputDirectory = layout.buildDirectory.dir('generated/resources/icons')
+}
+
+// Being a resource directory puts the icons in the jar and makes the build depend on the task.
+sourceSets.main.resources.srcDir(fetchIcons)

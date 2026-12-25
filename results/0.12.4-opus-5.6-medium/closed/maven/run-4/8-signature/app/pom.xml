@@ -1,0 +1,195 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<project xmlns="http://maven.apache.org/POM/4.0.0"
+         xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance"
+         xsi:schemaLocation="http://maven.apache.org/POM/4.0.0 https://maven.apache.org/xsd/maven-4.0.0.xsd">
+    <modelVersion>4.0.0</modelVersion>
+
+    <parent>
+        <groupId>org.springframework.boot</groupId>
+        <artifactId>spring-boot-starter-parent</artifactId>
+        <version>4.2.1</version>
+        <relativePath/>
+    </parent>
+
+    <groupId>com.example</groupId>
+    <artifactId>library</artifactId>
+    <version>1.0.0</version>
+    <name>library</name>
+    <description>REST API to manage library books and loans</description>
+
+    <properties>
+        <java.version>21</java.version>
+        <commons-csv.version>1.14.1</commons-csv.version>
+        <mapstruct.version>1.6.3</mapstruct.version>
+        <json-schema-validator.version>3.0.9</json-schema-validator.version>
+        <bouncycastle.version>1.87</bouncycastle.version>
+        <genre.sources.dir>${project.build.directory}/generated-sources/genre</genre.sources.dir>
+    </properties>
+
+    <dependencies>
+        <dependency>
+            <groupId>org.springframework.boot</groupId>
+            <artifactId>spring-boot-starter-webmvc</artifactId>
+        </dependency>
+        <dependency>
+            <groupId>org.springframework.boot</groupId>
+            <artifactId>spring-boot-starter-validation</artifactId>
+        </dependency>
+        <dependency>
+            <groupId>org.springframework.boot</groupId>
+            <artifactId>spring-boot-starter-data-jpa</artifactId>
+        </dependency>
+        <dependency>
+            <groupId>org.apache.commons</groupId>
+            <artifactId>commons-csv</artifactId>
+            <version>${commons-csv.version}</version>
+        </dependency>
+        <dependency>
+            <groupId>org.mapstruct</groupId>
+            <artifactId>mapstruct</artifactId>
+            <version>${mapstruct.version}</version>
+        </dependency>
+        <dependency>
+            <groupId>com.h2database</groupId>
+            <artifactId>h2</artifactId>
+            <scope>runtime</scope>
+        </dependency>
+
+        <dependency>
+            <groupId>org.springframework.boot</groupId>
+            <artifactId>spring-boot-starter-webmvc-test</artifactId>
+            <scope>test</scope>
+        </dependency>
+    </dependencies>
+
+    <build>
+        <plugins>
+            <plugin>
+                <groupId>org.codehaus.mojo</groupId>
+                <artifactId>build-helper-maven-plugin</artifactId>
+                <executions>
+                    <execution>
+                        <id>add-generated-genre</id>
+                        <phase>generate-sources</phase>
+                        <goals>
+                            <goal>add-source</goal>
+                        </goals>
+                        <configuration>
+                            <sources>
+                                <source>${genre.sources.dir}</source>
+                            </sources>
+                        </configuration>
+                    </execution>
+                </executions>
+            </plugin>
+            <plugin>
+                <groupId>org.apache.maven.plugins</groupId>
+                <artifactId>maven-compiler-plugin</artifactId>
+                <configuration>
+                    <annotationProcessorPaths>
+                        <path>
+                            <groupId>org.mapstruct</groupId>
+                            <artifactId>mapstruct-processor</artifactId>
+                            <version>${mapstruct.version}</version>
+                        </path>
+                    </annotationProcessorPaths>
+                </configuration>
+            </plugin>
+            <plugin>
+                <groupId>org.springframework.boot</groupId>
+                <artifactId>spring-boot-maven-plugin</artifactId>
+            </plugin>
+            <!-- Must stay after spring-boot-maven-plugin: in the package phase, plugins run in this order,
+                 and sign-libraries needs the runnable jar -->
+            <plugin>
+                <groupId>org.apache.maven.plugins</groupId>
+                <artifactId>maven-antrun-plugin</artifactId>
+                <!-- Used by the build only: plugin dependencies are not embedded in the jar -->
+                <dependencies>
+                    <dependency>
+                        <groupId>com.networknt</groupId>
+                        <artifactId>json-schema-validator</artifactId>
+                        <version>${json-schema-validator.version}</version>
+                    </dependency>
+                    <!-- Keeps logging warnings out of the messages of the validation -->
+                    <dependency>
+                        <groupId>org.slf4j</groupId>
+                        <artifactId>slf4j-nop</artifactId>
+                        <version>${slf4j.version}</version>
+                    </dependency>
+                    <dependency>
+                        <groupId>org.bouncycastle</groupId>
+                        <artifactId>bcpkix-jdk18on</artifactId>
+                        <version>${bouncycastle.version}</version>
+                    </dependency>
+                </dependencies>
+                <executions>
+                    <execution>
+                        <id>generate-genre</id>
+                        <phase>generate-sources</phase>
+                        <goals>
+                            <goal>run</goal>
+                        </goals>
+                        <configuration>
+                            <target>
+                                <java sourcefile="${project.basedir}/src/build/GenerateGenre.java"
+                                      classpathref="maven.plugin.classpath" fork="true"
+                                      resultproperty="genre.result" errorproperty="genre.error">
+                                    <arg file="${project.basedir}/catalog/genres.json"/>
+                                    <arg file="${project.basedir}/catalog/genres.schema.json"/>
+                                    <arg file="${genre.sources.dir}"/>
+                                </java>
+                                <fail message="${genre.error}">
+                                    <condition>
+                                        <not>
+                                            <equals arg1="${genre.result}" arg2="0"/>
+                                        </not>
+                                    </condition>
+                                </fail>
+                            </target>
+                        </configuration>
+                    </execution>
+                    <execution>
+                        <id>embed-icons</id>
+                        <phase>process-resources</phase>
+                        <goals>
+                            <goal>run</goal>
+                        </goals>
+                        <configuration>
+                            <target>
+                                <property name="icons.work.dir" location="${project.build.directory}/icons"/>
+                                <property name="icons.output.dir" location="${project.build.outputDirectory}/static/icons"/>
+                                <ant antfile="${project.basedir}/src/build/icons.xml"/>
+                            </target>
+                        </configuration>
+                    </execution>
+                    <execution>
+                        <id>sign-libraries</id>
+                        <phase>package</phase>
+                        <goals>
+                            <goal>run</goal>
+                        </goals>
+                        <configuration>
+                            <target>
+                                <java sourcefile="${project.basedir}/src/build/SignLibraries.java"
+                                      classpathref="maven.plugin.classpath" fork="true"
+                                      resultproperty="sign.result" errorproperty="sign.error">
+                                    <arg file="${project.build.directory}/${project.build.finalName}.jar"/>
+                                    <arg file="${project.basedir}/signing/key.pem"/>
+                                    <arg file="${project.basedir}/signing/certificate.pem"/>
+                                </java>
+                                <fail message="${sign.error}">
+                                    <condition>
+                                        <not>
+                                            <equals arg1="${sign.result}" arg2="0"/>
+                                        </not>
+                                    </condition>
+                                </fail>
+                            </target>
+                        </configuration>
+                    </execution>
+                </executions>
+            </plugin>
+        </plugins>
+    </build>
+</project>

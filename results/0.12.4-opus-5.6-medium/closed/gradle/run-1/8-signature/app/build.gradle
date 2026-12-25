@@ -1,0 +1,125 @@
+import com.example.build.FetchIcons
+import com.example.build.GenerateGenres
+import com.example.build.SignLibraries
+
+plugins {
+    id 'java'
+    id 'org.springframework.boot' version '4.2.1'
+}
+
+group = 'com.example'
+version = '1.0.0'
+
+java {
+    toolchain {
+        languageVersion = JavaLanguageVersion.of(21)
+    }
+}
+
+repositories {
+    mavenCentral()
+}
+
+dependencies {
+    implementation platform(org.springframework.boot.gradle.plugin.SpringBootPlugin.BOM_COORDINATES)
+    implementation 'org.springframework.boot:spring-boot-starter-webmvc'
+    implementation 'org.springframework.boot:spring-boot-starter-data-jpa'
+    implementation 'org.springframework.boot:spring-boot-starter-validation'
+    implementation 'org.apache.commons:commons-csv:1.14.1'
+    implementation 'org.mapstruct:mapstruct:1.6.3'
+    annotationProcessor 'org.mapstruct:mapstruct-processor:1.6.3'
+    runtimeOnly 'com.h2database:h2'
+
+    testImplementation 'org.springframework.boot:spring-boot-starter-webmvc-test'
+    testRuntimeOnly 'org.junit.platform:junit-platform-launcher'
+}
+
+// Only produce the runnable jar, not the additional "-plain" one.
+tasks.named('jar') {
+    enabled = false
+}
+
+tasks.named('test') {
+    useJUnitPlatform()
+}
+
+// Mappers are Spring beans, and forgetting to map a DTO field fails the build.
+tasks.named('compileJava') {
+    options.compilerArgs += [
+        '-Amapstruct.defaultComponentModel=spring',
+        '-Amapstruct.unmappedTargetPolicy=ERROR'
+    ]
+}
+
+def fetchIcons = tasks.register('fetchIcons', FetchIcons) {
+    description = 'Downloads the book icons and generates their index.'
+    url = 'https://github.com/twbs/icons/releases/download/v1.11.3/bootstrap-icons-1.11.3.zip'
+    sha256 = '100a3d6bd8484d52010b44fa81a2d5b5653f6ddffc20ed6eb346f6517ab64e4f'
+    prefix = 'book'
+    // Spring Boot serves whatever is under "static" on the classpath.
+    targetPath = 'static/icons'
+    outputDirectory = layout.buildDirectory.dir('generated/icons')
+}
+
+// Adds the icons to the resources, so that everything needing the resources runs the task first.
+sourceSets.main.resources.srcDir(fetchIcons)
+
+def generateGenres = tasks.register('generateGenres', GenerateGenres) {
+    description = 'Validates the genres of the catalog and generates the Genre enum.'
+    genres = layout.projectDirectory.file('catalog/genres.json')
+    schema = layout.projectDirectory.file('catalog/genres.schema.json')
+    packageName = 'com.example.library.genre'
+    outputDirectory = layout.buildDirectory.dir('generated/sources/genres')
+}
+
+// Adds the enum to the sources, so that everything needing the sources runs the task first.
+sourceSets.main.java.srcDir(generateGenres)
+
+tasks.withType(JavaCompile).configureEach {
+    options.encoding = 'UTF-8'
+}
+
+// GenresApiTest compares the API with this file.
+tasks.named('test') {
+    inputs.file('catalog/genres.json').withPathSensitivity(PathSensitivity.RELATIVE)
+}
+
+def signLibraries = tasks.register('signLibraries', SignLibraries) {
+    description = 'Lists the libraries embedded in the runnable jar, and signs this list.'
+    jar = tasks.named('bootJar').flatMap { it.archiveFile }
+    key = layout.projectDirectory.file('signing/key.pem')
+    certificate = layout.projectDirectory.file('signing/certificate.pem')
+    password = providers.environmentVariable('SIGNING_PASSWORD').orElse('library-demo')
+    librariesFile = tasks.named('bootJar').flatMap { it.destinationDirectory.file('libraries.json') }
+    signatureFile = tasks.named('bootJar').flatMap { it.destinationDirectory.file('libraries.json.p7s') }
+}
+
+// Whatever the command that builds the jar, the signed list comes with it.
+tasks.named('bootJar') {
+    finalizedBy signLibraries
+}
+
+// Checks the files produced by the build, separately from the tests of the application.
+testing {
+    suites {
+        deliveryTest(JvmTestSuite) {
+            useJUnitJupiter()
+            dependencies {
+                implementation platform(org.springframework.boot.gradle.plugin.SpringBootPlugin.BOM_COORDINATES)
+                implementation 'org.assertj:assertj-core'
+                implementation 'com.jayway.jsonpath:json-path'
+                implementation 'org.bouncycastle:bcpkix-jdk18on:1.87'
+            }
+            targets.configureEach {
+                testTask.configure {
+                    inputs.files(signLibraries).withPathSensitivity(PathSensitivity.NAME_ONLY)
+                    systemProperty 'delivery.jar', "build/libs/${tasks.bootJar.archiveFileName.get()}"
+                }
+            }
+        }
+    }
+}
+
+tasks.named('check') {
+    dependsOn testing.suites.deliveryTest
+}

@@ -1,0 +1,2616 @@
+{
+  "tool": "jeka",
+  "series": "closed",
+  "run": 4,
+  "date": "2026-12-25T14:46:22+00:00",
+  "success": true,
+  "stopped_by_limit": null,
+  "tokens": {
+    "input": 82,
+    "cache_write": 115955,
+    "cache_read": 2632537,
+    "output": 52245,
+    "thinking": 7247,
+    "total": 2800819
+  },
+  "seconds": 638.7,
+  "build_seconds": 187.2,
+  "download_seconds": 29,
+  "download_mb": 302.6,
+  "cost_usd": 2.4994,
+  "turns": 36,
+  "tool_calls": 28,
+  "builds": 15,
+  "failed_builds": 1,
+  "read_tokens_estimate": {
+    "web": 5049,
+    "help": 4714,
+    "build": 19816,
+    "other": 4593
+  },
+  "web_commands": [
+    "cd /work; ls -la; java -version 2>&1; which jeka mvn; ls ~/.jeka ~/.m2 2>&1 | head -30; curl -s https://repo1.maven.org/maven2/dev/jeka/jeka-core/maven-metadata.xml | tail -30; curl -s https://repo1.maven.org/maven2/dev/jeka/springboot-plugin/maven-metadata.xml | tail -8; curl -s https://repo1.maven",
+    "cd /work; ls -R /opt/jeka | head -40; env | grep -i -E 'jeka|java|proxy'; cat /opt/jeka/bin/jeka | head -400; jeka --version; jeka --help; curl -s https://repo1.maven.org/maven2/org/springframework/boot/spring-boot/maven-metadata.xml | grep -E '<version>3.5' | tail -2",
+    "curl -sL https://raw.githubusercontent.com/jeka-dev/jeka/master/plugins/plugins.springboot/README.md | head -150; curl -sL https://jeka-dev.github.io/jeka/tutorials/build-springboot/ | sed 's/<[^>]*>//g' | grep -v '^\\s*$' | tail -150",
+    "cd /work\ncat > README.md <<'E'\n# Library API\n\nREST API to manage books and loans: Java 21, Spring Boot, JPA on an in-memory H2 database (data is lost on shutdown).\n\n```shell\n./jeka project: build --clean                      # run the tests and create the jar\njava -jar jeka-output/org.example.librar",
+    "cd /work; curl -s https://repo1.maven.org/maven2/org/apache/commons/commons-csv/maven-metadata.xml | grep -E 'release|<version>' | tail -4; cat jeka.properties jeka.project.deps; ls -R jeka-src; sed -n 95,100p src/test/java/org/example/library/LibraryApiTest.java",
+    "cd /work; curl -s https://repo1.maven.org/maven2/org/mapstruct/mapstruct/maven-metadata.xml | grep '<version>' | tail -5; grep -n -i '\\[processor\\]\\|annotation processor\\|mapstruct' /opt/jeka/doc/llms-full.txt | head -30; grep -n 'BookResponse\\|LoanResponse' -r src",
+    "cd /work; jeka --llms how-to/customize-build; ls -la jeka-src; nproc\nmkdir -p /tmp/iconzip && cd /tmp/iconzip && curl -sLo i.zip https://github.com/twbs/icons/releases/download/v1.11.3/bootstrap-icons-1.11.3.zip; sha256sum i.zip; unzip -l i.zip | grep -E '/book[^/]*$'",
+    "cd /work; T=src/test/java/org/example/library\ncat > jeka-src/Custom.java <<'E'\nimport dev.jeka.core.api.file.JkPathFile;\nimport dev.jeka.core.api.file.JkPathTree;\nimport dev.jeka.core.api.file.JkZipTree;\nimport dev.jeka.core.api.project.JkProjectCompilation;\nimport dev.jeka.core.api.system.JkLog;\nim",
+    "cd /work; ls -la catalog; cat catalog/*.json; for a in com/networknt/json-schema-validator; do curl -s https://repo1.maven.org/maven2/$a/maven-metadata.xml | grep '<version>' | tail -12; done; V=$(curl -s https://repo1.maven.org/maven2/com/networknt/json-schema-validator/maven-metadata.xml | grep -o",
+    "mkdir -p /tmp/nw && cd /tmp/nw && curl -sO https://repo1.maven.org/maven2/com/networknt/json-schema-validator/3.0.9/json-schema-validator-3.0.9.jar; curl -s https://repo1.maven.org/maven2/com/networknt/json-schema-validator/3.0.9/json-schema-validator-3.0.9.pom | grep -E '<version\\.(jackson|slf4j|it",
+    "cd /work; ls -la signing; head -3 signing/key.pem; which openssl; openssl x509 -in signing/certificate.pem -noout -text | head -45; openssl pkcs8 -in signing/key.pem -passin pass:library-demo -out /dev/null && echo pwok; openssl asn1parse -in signing/key.pem | head -20; for a in bcpkix-jdk18on; do c"
+  ],
+  "steps": [
+    {
+      "step": "1-create",
+      "success": true,
+      "seconds": 91.6,
+      "stopped_by_limit": null,
+      "tests": {
+        "tests": 16,
+        "failures": 0,
+        "reports": 1
+      },
+      "acceptance": {
+        "accepted": true,
+        "jar": "jeka-output/org.example.library.jar",
+        "reason": null,
+        "checks": [
+          {
+            "name": "library is empty at startup",
+            "ok": true,
+            "detail": ""
+          },
+          {
+            "name": "empty list is []",
+            "ok": true,
+            "detail": ""
+          },
+          {
+            "name": "create a book",
+            "ok": true,
+            "detail": ""
+          },
+          {
+            "name": "create a second book",
+            "ok": true,
+            "detail": ""
+          },
+          {
+            "name": "book ids are distinct numbers",
+            "ok": true,
+            "detail": ""
+          },
+          {
+            "name": "blank title refused",
+            "ok": true,
+            "detail": ""
+          },
+          {
+            "name": "missing author refused",
+            "ok": true,
+            "detail": ""
+          },
+          {
+            "name": "list books",
+            "ok": true,
+            "detail": ""
+          },
+          {
+            "name": "list holds both books",
+            "ok": true,
+            "detail": ""
+          },
+          {
+            "name": "get a book",
+            "ok": true,
+            "detail": ""
+          },
+          {
+            "name": "unknown book",
+            "ok": true,
+            "detail": ""
+          },
+          {
+            "name": "blank borrower refused",
+            "ok": true,
+            "detail": ""
+          },
+          {
+            "name": "missing borrower refused",
+            "ok": true,
+            "detail": ""
+          },
+          {
+            "name": "borrow an unknown book",
+            "ok": true,
+            "detail": ""
+          },
+          {
+            "name": "borrow a book",
+            "ok": true,
+            "detail": ""
+          },
+          {
+            "name": "borrowed book is unavailable",
+            "ok": true,
+            "detail": ""
+          },
+          {
+            "name": "other book stays available",
+            "ok": true,
+            "detail": ""
+          },
+          {
+            "name": "book already on loan refused",
+            "ok": true,
+            "detail": ""
+          },
+          {
+            "name": "return a book",
+            "ok": true,
+            "detail": ""
+          },
+          {
+            "name": "returned book is available",
+            "ok": true,
+            "detail": ""
+          },
+          {
+            "name": "loan already returned refused",
+            "ok": true,
+            "detail": ""
+          },
+          {
+            "name": "unknown loan",
+            "ok": true,
+            "detail": ""
+          },
+          {
+            "name": "borrow again after return",
+            "ok": true,
+            "detail": ""
+          }
+        ]
+      },
+      "tokens": {
+        "input": 14,
+        "cache_write": 29115,
+        "cache_read": 220989,
+        "output": 9757,
+        "thinking": 489,
+        "total": 259875
+      },
+      "tokens_complete": true,
+      "cost_usd": 0.4723138,
+      "raw_model_usage": {
+        "claude-opus-5-6": {
+          "inputTokens": 14,
+          "outputTokens": 9757,
+          "cacheReadInputTokens": 220989,
+          "cacheCreationInputTokens": 29115,
+          "webSearchRequests": 0,
+          "costUSD": 0.4723138,
+          "contextWindow": 1000000,
+          "maxOutputTokens": 128000,
+          "thinkingTokens": 489,
+          "cacheCreationEphemeral5mInputTokens": 0,
+          "cacheCreationEphemeral1hInputTokens": 29115,
+          "canonicalModel": "claude-opus-5-6",
+          "provider": "firstParty",
+          "costBasis": "list"
+        }
+      },
+      "turns": 8,
+      "tool_calls": 7,
+      "tool_calls_by_name": {
+        "Bash": 7
+      },
+      "builds": 4,
+      "failed_builds": 0,
+      "build_seconds": 18.8,
+      "read_tokens_estimate": {
+        "web": 535,
+        "help": 4714,
+        "build": 6284
+      },
+      "web_commands": [
+        "cd /work; ls -la; java -version 2>&1; which jeka mvn; ls ~/.jeka ~/.m2 2>&1 | head -30; curl -s https://repo1.maven.org/maven2/dev/jeka/jeka-core/maven-metadata.xml | tail -30; curl -s https://repo1.maven.org/maven2/dev/jeka/springboot-plugin/maven-metadata.xml | tail -8; curl -s https://repo1.maven",
+        "cd /work; ls -R /opt/jeka | head -40; env | grep -i -E 'jeka|java|proxy'; cat /opt/jeka/bin/jeka | head -400; jeka --version; jeka --help; curl -s https://repo1.maven.org/maven2/org/springframework/boot/spring-boot/maven-metadata.xml | grep -E '<version>3.5' | tail -2",
+        "curl -sL https://raw.githubusercontent.com/jeka-dev/jeka/master/plugins/plugins.springboot/README.md | head -150; curl -sL https://jeka-dev.github.io/jeka/tutorials/build-springboot/ | sed 's/<[^>]*>//g' | grep -v '^\\s*$' | tail -150",
+        "cd /work\ncat > README.md <<'E'\n# Library API\n\nREST API to manage books and loans: Java 21, Spring Boot, JPA on an in-memory H2 database (data is lost on shutdown).\n\n```shell\n./jeka project: build --clean                      # run the tests and create the jar\njava -jar jeka-output/org.example.librar"
+      ],
+      "models": [
+        "claude-opus-5-6"
+      ],
+      "agent_error": false,
+      "agent_finished": true,
+      "download_seconds": 15,
+      "download_mb": 277.9
+    },
+    {
+      "step": "2-csv",
+      "success": true,
+      "seconds": 58.0,
+      "stopped_by_limit": null,
+      "tests": {
+        "tests": 32,
+        "failures": 0,
+        "reports": 1
+      },
+      "acceptance": {
+        "accepted": true,
+        "jar": "jeka-output/org.example.library.jar",
+        "reason": null,
+        "checks": [
+          {
+            "name": "library is empty at startup",
+            "ok": true,
+            "detail": ""
+          },
+          {
+            "name": "empty list is []",
+            "ok": true,
+            "detail": ""
+          },
+          {
+            "name": "create a book",
+            "ok": true,
+            "detail": ""
+          },
+          {
+            "name": "create a second book",
+            "ok": true,
+            "detail": ""
+          },
+          {
+            "name": "book ids are distinct numbers",
+            "ok": true,
+            "detail": ""
+          },
+          {
+            "name": "blank title refused",
+            "ok": true,
+            "detail": ""
+          },
+          {
+            "name": "missing author refused",
+            "ok": true,
+            "detail": ""
+          },
+          {
+            "name": "list books",
+            "ok": true,
+            "detail": ""
+          },
+          {
+            "name": "list holds both books",
+            "ok": true,
+            "detail": ""
+          },
+          {
+            "name": "get a book",
+            "ok": true,
+            "detail": ""
+          },
+          {
+            "name": "unknown book",
+            "ok": true,
+            "detail": ""
+          },
+          {
+            "name": "blank borrower refused",
+            "ok": true,
+            "detail": ""
+          },
+          {
+            "name": "missing borrower refused",
+            "ok": true,
+            "detail": ""
+          },
+          {
+            "name": "borrow an unknown book",
+            "ok": true,
+            "detail": ""
+          },
+          {
+            "name": "borrow a book",
+            "ok": true,
+            "detail": ""
+          },
+          {
+            "name": "borrowed book is unavailable",
+            "ok": true,
+            "detail": ""
+          },
+          {
+            "name": "other book stays available",
+            "ok": true,
+            "detail": ""
+          },
+          {
+            "name": "book already on loan refused",
+            "ok": true,
+            "detail": ""
+          },
+          {
+            "name": "return a book",
+            "ok": true,
+            "detail": ""
+          },
+          {
+            "name": "returned book is available",
+            "ok": true,
+            "detail": ""
+          },
+          {
+            "name": "loan already returned refused",
+            "ok": true,
+            "detail": ""
+          },
+          {
+            "name": "unknown loan",
+            "ok": true,
+            "detail": ""
+          },
+          {
+            "name": "borrow again after return",
+            "ok": true,
+            "detail": ""
+          },
+          {
+            "name": "create a book to export",
+            "ok": true,
+            "detail": ""
+          },
+          {
+            "name": "CSV export",
+            "ok": true,
+            "detail": ""
+          },
+          {
+            "name": "CSV header",
+            "ok": true,
+            "detail": ""
+          },
+          {
+            "name": "CSV lines",
+            "ok": true,
+            "detail": ""
+          },
+          {
+            "name": "CSV import",
+            "ok": true,
+            "detail": ""
+          },
+          {
+            "name": "imported books are listed",
+            "ok": true,
+            "detail": ""
+          },
+          {
+            "name": "CSV import with a blank title refused",
+            "ok": true,
+            "detail": ""
+          },
+          {
+            "name": "a refused import creates nothing",
+            "ok": true,
+            "detail": ""
+          }
+        ]
+      },
+      "tokens": {
+        "input": 8,
+        "cache_write": 9356,
+        "cache_read": 156666,
+        "output": 6434,
+        "thinking": 897,
+        "total": 172464
+      },
+      "tokens_complete": true,
+      "cost_usd": 0.23489320000000002,
+      "raw_model_usage": {
+        "claude-opus-5-6": {
+          "inputTokens": 22,
+          "outputTokens": 16191,
+          "thinkingTokens": 1386,
+          "cacheReadInputTokens": 377655,
+          "cacheCreationInputTokens": 38471,
+          "cacheCreationEphemeral5mInputTokens": 0,
+          "cacheCreationEphemeral1hInputTokens": 38471,
+          "webSearchRequests": 0,
+          "costUSD": 0.707207,
+          "contextWindow": 1000000,
+          "maxOutputTokens": 128000,
+          "canonicalModel": "claude-opus-5-6",
+          "provider": "firstParty",
+          "costBasis": "list"
+        }
+      },
+      "turns": 3,
+      "tool_calls": 2,
+      "tool_calls_by_name": {
+        "Bash": 2
+      },
+      "builds": 1,
+      "failed_builds": 0,
+      "build_seconds": 11.8,
+      "read_tokens_estimate": {
+        "web": 232,
+        "build": 678
+      },
+      "web_commands": [
+        "cd /work; curl -s https://repo1.maven.org/maven2/org/apache/commons/commons-csv/maven-metadata.xml | grep -E 'release|<version>' | tail -4; cat jeka.properties jeka.project.deps; ls -R jeka-src; sed -n 95,100p src/test/java/org/example/library/LibraryApiTest.java"
+      ],
+      "models": [
+        "claude-opus-5-6"
+      ],
+      "agent_error": false,
+      "agent_finished": true,
+      "download_seconds": 2,
+      "download_mb": 1.3
+    },
+    {
+      "step": "3-rules",
+      "success": true,
+      "seconds": 61.2,
+      "stopped_by_limit": null,
+      "tests": {
+        "tests": 36,
+        "failures": 0,
+        "reports": 1
+      },
+      "acceptance": {
+        "accepted": true,
+        "jar": "jeka-output/org.example.library.jar",
+        "reason": null,
+        "checks": [
+          {
+            "name": "library is empty at startup",
+            "ok": true,
+            "detail": ""
+          },
+          {
+            "name": "empty list is []",
+            "ok": true,
+            "detail": ""
+          },
+          {
+            "name": "create a book",
+            "ok": true,
+            "detail": ""
+          },
+          {
+            "name": "create a second book",
+            "ok": true,
+            "detail": ""
+          },
+          {
+            "name": "book ids are distinct numbers",
+            "ok": true,
+            "detail": ""
+          },
+          {
+            "name": "blank title refused",
+            "ok": true,
+            "detail": ""
+          },
+          {
+            "name": "missing author refused",
+            "ok": true,
+            "detail": ""
+          },
+          {
+            "name": "list books",
+            "ok": true,
+            "detail": ""
+          },
+          {
+            "name": "list holds both books",
+            "ok": true,
+            "detail": ""
+          },
+          {
+            "name": "get a book",
+            "ok": true,
+            "detail": ""
+          },
+          {
+            "name": "unknown book",
+            "ok": true,
+            "detail": ""
+          },
+          {
+            "name": "blank borrower refused",
+            "ok": true,
+            "detail": ""
+          },
+          {
+            "name": "missing borrower refused",
+            "ok": true,
+            "detail": ""
+          },
+          {
+            "name": "borrow an unknown book",
+            "ok": true,
+            "detail": ""
+          },
+          {
+            "name": "borrow a book",
+            "ok": true,
+            "detail": ""
+          },
+          {
+            "name": "borrowed book is unavailable",
+            "ok": true,
+            "detail": ""
+          },
+          {
+            "name": "other book stays available",
+            "ok": true,
+            "detail": ""
+          },
+          {
+            "name": "book already on loan refused",
+            "ok": true,
+            "detail": ""
+          },
+          {
+            "name": "return a book",
+            "ok": true,
+            "detail": ""
+          },
+          {
+            "name": "returned book is available",
+            "ok": true,
+            "detail": ""
+          },
+          {
+            "name": "loan already returned refused",
+            "ok": true,
+            "detail": ""
+          },
+          {
+            "name": "unknown loan",
+            "ok": true,
+            "detail": ""
+          },
+          {
+            "name": "borrow again after return",
+            "ok": true,
+            "detail": ""
+          },
+          {
+            "name": "create a book to export",
+            "ok": true,
+            "detail": ""
+          },
+          {
+            "name": "CSV export",
+            "ok": true,
+            "detail": ""
+          },
+          {
+            "name": "CSV header",
+            "ok": true,
+            "detail": ""
+          },
+          {
+            "name": "CSV lines",
+            "ok": true,
+            "detail": ""
+          },
+          {
+            "name": "CSV import",
+            "ok": true,
+            "detail": ""
+          },
+          {
+            "name": "imported books are listed",
+            "ok": true,
+            "detail": ""
+          },
+          {
+            "name": "CSV import with a blank title refused",
+            "ok": true,
+            "detail": ""
+          },
+          {
+            "name": "a refused import creates nothing",
+            "ok": true,
+            "detail": ""
+          },
+          {
+            "name": "create book 0 for the loan limit",
+            "ok": true,
+            "detail": ""
+          },
+          {
+            "name": "create book 1 for the loan limit",
+            "ok": true,
+            "detail": ""
+          },
+          {
+            "name": "create book 2 for the loan limit",
+            "ok": true,
+            "detail": ""
+          },
+          {
+            "name": "create book 3 for the loan limit",
+            "ok": true,
+            "detail": ""
+          },
+          {
+            "name": "create book 4 for the loan limit",
+            "ok": true,
+            "detail": ""
+          },
+          {
+            "name": "loan 1 of 3",
+            "ok": true,
+            "detail": ""
+          },
+          {
+            "name": "loan 2 of 3",
+            "ok": true,
+            "detail": ""
+          },
+          {
+            "name": "loan 3 of 3",
+            "ok": true,
+            "detail": ""
+          },
+          {
+            "name": "fourth loan refused",
+            "ok": true,
+            "detail": ""
+          },
+          {
+            "name": "a refused loan leaves the book available",
+            "ok": true,
+            "detail": ""
+          },
+          {
+            "name": "another borrower is not limited",
+            "ok": true,
+            "detail": ""
+          },
+          {
+            "name": "return one of the 3",
+            "ok": true,
+            "detail": ""
+          },
+          {
+            "name": "returning makes room",
+            "ok": true,
+            "detail": ""
+          }
+        ]
+      },
+      "tokens": {
+        "input": 6,
+        "cache_write": 10365,
+        "cache_read": 120385,
+        "output": 7008,
+        "thinking": 1143,
+        "total": 137764
+      },
+      "tokens_complete": true,
+      "cost_usd": 0.24718099999999998,
+      "raw_model_usage": {
+        "claude-opus-5-6": {
+          "inputTokens": 28,
+          "outputTokens": 23199,
+          "thinkingTokens": 2529,
+          "cacheReadInputTokens": 498040,
+          "cacheCreationInputTokens": 48836,
+          "cacheCreationEphemeral5mInputTokens": 0,
+          "cacheCreationEphemeral1hInputTokens": 48836,
+          "webSearchRequests": 0,
+          "costUSD": 0.954388,
+          "contextWindow": 1000000,
+          "maxOutputTokens": 128000,
+          "canonicalModel": "claude-opus-5-6",
+          "provider": "firstParty",
+          "costBasis": "list"
+        }
+      },
+      "turns": 2,
+      "tool_calls": 1,
+      "tool_calls_by_name": {
+        "Bash": 1
+      },
+      "builds": 1,
+      "failed_builds": 0,
+      "build_seconds": 11.5,
+      "read_tokens_estimate": {
+        "build": 1938
+      },
+      "web_commands": [],
+      "models": [
+        "claude-opus-5-6"
+      ],
+      "agent_error": false,
+      "agent_finished": true,
+      "download_seconds": 0,
+      "download_mb": 0.0
+    },
+    {
+      "step": "4-mapstruct",
+      "success": true,
+      "seconds": 45.7,
+      "stopped_by_limit": null,
+      "tests": {
+        "tests": 36,
+        "failures": 0,
+        "reports": 1
+      },
+      "acceptance": {
+        "accepted": true,
+        "jar": "jeka-output/org.example.library.jar",
+        "reason": null,
+        "checks": [
+          {
+            "name": "library is empty at startup",
+            "ok": true,
+            "detail": ""
+          },
+          {
+            "name": "empty list is []",
+            "ok": true,
+            "detail": ""
+          },
+          {
+            "name": "create a book",
+            "ok": true,
+            "detail": ""
+          },
+          {
+            "name": "create a second book",
+            "ok": true,
+            "detail": ""
+          },
+          {
+            "name": "book ids are distinct numbers",
+            "ok": true,
+            "detail": ""
+          },
+          {
+            "name": "blank title refused",
+            "ok": true,
+            "detail": ""
+          },
+          {
+            "name": "missing author refused",
+            "ok": true,
+            "detail": ""
+          },
+          {
+            "name": "list books",
+            "ok": true,
+            "detail": ""
+          },
+          {
+            "name": "list holds both books",
+            "ok": true,
+            "detail": ""
+          },
+          {
+            "name": "get a book",
+            "ok": true,
+            "detail": ""
+          },
+          {
+            "name": "unknown book",
+            "ok": true,
+            "detail": ""
+          },
+          {
+            "name": "blank borrower refused",
+            "ok": true,
+            "detail": ""
+          },
+          {
+            "name": "missing borrower refused",
+            "ok": true,
+            "detail": ""
+          },
+          {
+            "name": "borrow an unknown book",
+            "ok": true,
+            "detail": ""
+          },
+          {
+            "name": "borrow a book",
+            "ok": true,
+            "detail": ""
+          },
+          {
+            "name": "borrowed book is unavailable",
+            "ok": true,
+            "detail": ""
+          },
+          {
+            "name": "other book stays available",
+            "ok": true,
+            "detail": ""
+          },
+          {
+            "name": "book already on loan refused",
+            "ok": true,
+            "detail": ""
+          },
+          {
+            "name": "return a book",
+            "ok": true,
+            "detail": ""
+          },
+          {
+            "name": "returned book is available",
+            "ok": true,
+            "detail": ""
+          },
+          {
+            "name": "loan already returned refused",
+            "ok": true,
+            "detail": ""
+          },
+          {
+            "name": "unknown loan",
+            "ok": true,
+            "detail": ""
+          },
+          {
+            "name": "borrow again after return",
+            "ok": true,
+            "detail": ""
+          },
+          {
+            "name": "create a book to export",
+            "ok": true,
+            "detail": ""
+          },
+          {
+            "name": "CSV export",
+            "ok": true,
+            "detail": ""
+          },
+          {
+            "name": "CSV header",
+            "ok": true,
+            "detail": ""
+          },
+          {
+            "name": "CSV lines",
+            "ok": true,
+            "detail": ""
+          },
+          {
+            "name": "CSV import",
+            "ok": true,
+            "detail": ""
+          },
+          {
+            "name": "imported books are listed",
+            "ok": true,
+            "detail": ""
+          },
+          {
+            "name": "CSV import with a blank title refused",
+            "ok": true,
+            "detail": ""
+          },
+          {
+            "name": "a refused import creates nothing",
+            "ok": true,
+            "detail": ""
+          },
+          {
+            "name": "create book 0 for the loan limit",
+            "ok": true,
+            "detail": ""
+          },
+          {
+            "name": "create book 1 for the loan limit",
+            "ok": true,
+            "detail": ""
+          },
+          {
+            "name": "create book 2 for the loan limit",
+            "ok": true,
+            "detail": ""
+          },
+          {
+            "name": "create book 3 for the loan limit",
+            "ok": true,
+            "detail": ""
+          },
+          {
+            "name": "create book 4 for the loan limit",
+            "ok": true,
+            "detail": ""
+          },
+          {
+            "name": "loan 1 of 3",
+            "ok": true,
+            "detail": ""
+          },
+          {
+            "name": "loan 2 of 3",
+            "ok": true,
+            "detail": ""
+          },
+          {
+            "name": "loan 3 of 3",
+            "ok": true,
+            "detail": ""
+          },
+          {
+            "name": "fourth loan refused",
+            "ok": true,
+            "detail": ""
+          },
+          {
+            "name": "a refused loan leaves the book available",
+            "ok": true,
+            "detail": ""
+          },
+          {
+            "name": "another borrower is not limited",
+            "ok": true,
+            "detail": ""
+          },
+          {
+            "name": "return one of the 3",
+            "ok": true,
+            "detail": ""
+          },
+          {
+            "name": "returning makes room",
+            "ok": true,
+            "detail": ""
+          },
+          {
+            "name": "BookMapperImpl is generated",
+            "ok": true,
+            "detail": ""
+          },
+          {
+            "name": "LoanMapperImpl is generated",
+            "ok": true,
+            "detail": ""
+          }
+        ]
+      },
+      "tokens": {
+        "input": 10,
+        "cache_write": 7819,
+        "cache_read": 290768,
+        "output": 3133,
+        "thinking": 440,
+        "total": 301730
+      },
+      "tokens_complete": true,
+      "cost_usd": 0.18340559999999995,
+      "raw_model_usage": {
+        "claude-opus-5-6": {
+          "inputTokens": 38,
+          "outputTokens": 26332,
+          "thinkingTokens": 2969,
+          "cacheReadInputTokens": 788808,
+          "cacheCreationInputTokens": 56655,
+          "cacheCreationEphemeral5mInputTokens": 0,
+          "cacheCreationEphemeral1hInputTokens": 56655,
+          "webSearchRequests": 0,
+          "costUSD": 1.1377936,
+          "contextWindow": 1000000,
+          "maxOutputTokens": 128000,
+          "canonicalModel": "claude-opus-5-6",
+          "provider": "firstParty",
+          "costBasis": "list"
+        }
+      },
+      "turns": 4,
+      "tool_calls": 3,
+      "tool_calls_by_name": {
+        "Bash": 3
+      },
+      "builds": 2,
+      "failed_builds": 0,
+      "build_seconds": 20.4,
+      "read_tokens_estimate": {
+        "web": 1196,
+        "build": 1623
+      },
+      "web_commands": [
+        "cd /work; curl -s https://repo1.maven.org/maven2/org/mapstruct/mapstruct/maven-metadata.xml | grep '<version>' | tail -5; grep -n -i '\\[processor\\]\\|annotation processor\\|mapstruct' /opt/jeka/doc/llms-full.txt | head -30; grep -n 'BookResponse\\|LoanResponse' -r src"
+      ],
+      "models": [
+        "claude-opus-5-6"
+      ],
+      "agent_error": false,
+      "agent_finished": true,
+      "download_seconds": 2,
+      "download_mb": 2.6
+    },
+    {
+      "step": "5-concurrency",
+      "success": true,
+      "seconds": 143.0,
+      "stopped_by_limit": null,
+      "tests": {
+        "tests": 37,
+        "failures": 0,
+        "reports": 1
+      },
+      "acceptance": {
+        "accepted": true,
+        "jar": "jeka-output/org.example.library.jar",
+        "reason": null,
+        "checks": [
+          {
+            "name": "library is empty at startup",
+            "ok": true,
+            "detail": ""
+          },
+          {
+            "name": "empty list is []",
+            "ok": true,
+            "detail": ""
+          },
+          {
+            "name": "create a book",
+            "ok": true,
+            "detail": ""
+          },
+          {
+            "name": "create a second book",
+            "ok": true,
+            "detail": ""
+          },
+          {
+            "name": "book ids are distinct numbers",
+            "ok": true,
+            "detail": ""
+          },
+          {
+            "name": "blank title refused",
+            "ok": true,
+            "detail": ""
+          },
+          {
+            "name": "missing author refused",
+            "ok": true,
+            "detail": ""
+          },
+          {
+            "name": "list books",
+            "ok": true,
+            "detail": ""
+          },
+          {
+            "name": "list holds both books",
+            "ok": true,
+            "detail": ""
+          },
+          {
+            "name": "get a book",
+            "ok": true,
+            "detail": ""
+          },
+          {
+            "name": "unknown book",
+            "ok": true,
+            "detail": ""
+          },
+          {
+            "name": "blank borrower refused",
+            "ok": true,
+            "detail": ""
+          },
+          {
+            "name": "missing borrower refused",
+            "ok": true,
+            "detail": ""
+          },
+          {
+            "name": "borrow an unknown book",
+            "ok": true,
+            "detail": ""
+          },
+          {
+            "name": "borrow a book",
+            "ok": true,
+            "detail": ""
+          },
+          {
+            "name": "borrowed book is unavailable",
+            "ok": true,
+            "detail": ""
+          },
+          {
+            "name": "other book stays available",
+            "ok": true,
+            "detail": ""
+          },
+          {
+            "name": "book already on loan refused",
+            "ok": true,
+            "detail": ""
+          },
+          {
+            "name": "return a book",
+            "ok": true,
+            "detail": ""
+          },
+          {
+            "name": "returned book is available",
+            "ok": true,
+            "detail": ""
+          },
+          {
+            "name": "loan already returned refused",
+            "ok": true,
+            "detail": ""
+          },
+          {
+            "name": "unknown loan",
+            "ok": true,
+            "detail": ""
+          },
+          {
+            "name": "borrow again after return",
+            "ok": true,
+            "detail": ""
+          },
+          {
+            "name": "create a book to export",
+            "ok": true,
+            "detail": ""
+          },
+          {
+            "name": "CSV export",
+            "ok": true,
+            "detail": ""
+          },
+          {
+            "name": "CSV header",
+            "ok": true,
+            "detail": ""
+          },
+          {
+            "name": "CSV lines",
+            "ok": true,
+            "detail": ""
+          },
+          {
+            "name": "CSV import",
+            "ok": true,
+            "detail": ""
+          },
+          {
+            "name": "imported books are listed",
+            "ok": true,
+            "detail": ""
+          },
+          {
+            "name": "CSV import with a blank title refused",
+            "ok": true,
+            "detail": ""
+          },
+          {
+            "name": "a refused import creates nothing",
+            "ok": true,
+            "detail": ""
+          },
+          {
+            "name": "create book 0 for the loan limit",
+            "ok": true,
+            "detail": ""
+          },
+          {
+            "name": "create book 1 for the loan limit",
+            "ok": true,
+            "detail": ""
+          },
+          {
+            "name": "create book 2 for the loan limit",
+            "ok": true,
+            "detail": ""
+          },
+          {
+            "name": "create book 3 for the loan limit",
+            "ok": true,
+            "detail": ""
+          },
+          {
+            "name": "create book 4 for the loan limit",
+            "ok": true,
+            "detail": ""
+          },
+          {
+            "name": "loan 1 of 3",
+            "ok": true,
+            "detail": ""
+          },
+          {
+            "name": "loan 2 of 3",
+            "ok": true,
+            "detail": ""
+          },
+          {
+            "name": "loan 3 of 3",
+            "ok": true,
+            "detail": ""
+          },
+          {
+            "name": "fourth loan refused",
+            "ok": true,
+            "detail": ""
+          },
+          {
+            "name": "a refused loan leaves the book available",
+            "ok": true,
+            "detail": ""
+          },
+          {
+            "name": "another borrower is not limited",
+            "ok": true,
+            "detail": ""
+          },
+          {
+            "name": "return one of the 3",
+            "ok": true,
+            "detail": ""
+          },
+          {
+            "name": "returning makes room",
+            "ok": true,
+            "detail": ""
+          },
+          {
+            "name": "BookMapperImpl is generated",
+            "ok": true,
+            "detail": ""
+          },
+          {
+            "name": "LoanMapperImpl is generated",
+            "ok": true,
+            "detail": ""
+          },
+          {
+            "name": "create book 0 for concurrent loans",
+            "ok": true,
+            "detail": ""
+          },
+          {
+            "name": "create book 1 for concurrent loans",
+            "ok": true,
+            "detail": ""
+          },
+          {
+            "name": "create book 2 for concurrent loans",
+            "ok": true,
+            "detail": ""
+          },
+          {
+            "name": "create book 3 for concurrent loans",
+            "ok": true,
+            "detail": ""
+          },
+          {
+            "name": "create book 4 for concurrent loans",
+            "ok": true,
+            "detail": ""
+          },
+          {
+            "name": "create book 5 for concurrent loans",
+            "ok": true,
+            "detail": ""
+          },
+          {
+            "name": "create book 6 for concurrent loans",
+            "ok": true,
+            "detail": ""
+          },
+          {
+            "name": "create book 7 for concurrent loans",
+            "ok": true,
+            "detail": ""
+          },
+          {
+            "name": "create book 8 for concurrent loans",
+            "ok": true,
+            "detail": ""
+          },
+          {
+            "name": "create book 9 for concurrent loans",
+            "ok": true,
+            "detail": ""
+          },
+          {
+            "name": "one loan only when borrowed at the same moment",
+            "ok": true,
+            "detail": ""
+          }
+        ]
+      },
+      "tokens": {
+        "input": 12,
+        "cache_write": 7434,
+        "cache_read": 408422,
+        "output": 4540,
+        "thinking": 734,
+        "total": 420408
+      },
+      "tokens_complete": true,
+      "cost_usd": 0.23200439999999967,
+      "raw_model_usage": {
+        "claude-opus-5-6": {
+          "inputTokens": 50,
+          "outputTokens": 30872,
+          "thinkingTokens": 3703,
+          "cacheReadInputTokens": 1197230,
+          "cacheCreationInputTokens": 64089,
+          "cacheCreationEphemeral5mInputTokens": 0,
+          "cacheCreationEphemeral1hInputTokens": 64089,
+          "webSearchRequests": 0,
+          "costUSD": 1.3697979999999996,
+          "contextWindow": 1000000,
+          "maxOutputTokens": 128000,
+          "canonicalModel": "claude-opus-5-6",
+          "provider": "firstParty",
+          "costBasis": "list"
+        }
+      },
+      "turns": 5,
+      "tool_calls": 4,
+      "tool_calls_by_name": {
+        "Bash": 4
+      },
+      "builds": 1,
+      "failed_builds": 0,
+      "build_seconds": 48.8,
+      "read_tokens_estimate": {
+        "other": 731,
+        "build": 536
+      },
+      "web_commands": [],
+      "models": [
+        "claude-opus-5-6"
+      ],
+      "agent_error": false,
+      "agent_finished": true,
+      "download_seconds": 0,
+      "download_mb": 0.0
+    },
+    {
+      "step": "6-custom-build",
+      "success": true,
+      "seconds": 58.7,
+      "stopped_by_limit": null,
+      "tests": {
+        "tests": 40,
+        "failures": 0,
+        "reports": 1
+      },
+      "acceptance": {
+        "accepted": true,
+        "jar": "jeka-output/org.example.library.jar",
+        "reason": null,
+        "checks": [
+          {
+            "name": "library is empty at startup",
+            "ok": true,
+            "detail": ""
+          },
+          {
+            "name": "empty list is []",
+            "ok": true,
+            "detail": ""
+          },
+          {
+            "name": "create a book",
+            "ok": true,
+            "detail": ""
+          },
+          {
+            "name": "create a second book",
+            "ok": true,
+            "detail": ""
+          },
+          {
+            "name": "book ids are distinct numbers",
+            "ok": true,
+            "detail": ""
+          },
+          {
+            "name": "blank title refused",
+            "ok": true,
+            "detail": ""
+          },
+          {
+            "name": "missing author refused",
+            "ok": true,
+            "detail": ""
+          },
+          {
+            "name": "list books",
+            "ok": true,
+            "detail": ""
+          },
+          {
+            "name": "list holds both books",
+            "ok": true,
+            "detail": ""
+          },
+          {
+            "name": "get a book",
+            "ok": true,
+            "detail": ""
+          },
+          {
+            "name": "unknown book",
+            "ok": true,
+            "detail": ""
+          },
+          {
+            "name": "blank borrower refused",
+            "ok": true,
+            "detail": ""
+          },
+          {
+            "name": "missing borrower refused",
+            "ok": true,
+            "detail": ""
+          },
+          {
+            "name": "borrow an unknown book",
+            "ok": true,
+            "detail": ""
+          },
+          {
+            "name": "borrow a book",
+            "ok": true,
+            "detail": ""
+          },
+          {
+            "name": "borrowed book is unavailable",
+            "ok": true,
+            "detail": ""
+          },
+          {
+            "name": "other book stays available",
+            "ok": true,
+            "detail": ""
+          },
+          {
+            "name": "book already on loan refused",
+            "ok": true,
+            "detail": ""
+          },
+          {
+            "name": "return a book",
+            "ok": true,
+            "detail": ""
+          },
+          {
+            "name": "returned book is available",
+            "ok": true,
+            "detail": ""
+          },
+          {
+            "name": "loan already returned refused",
+            "ok": true,
+            "detail": ""
+          },
+          {
+            "name": "unknown loan",
+            "ok": true,
+            "detail": ""
+          },
+          {
+            "name": "borrow again after return",
+            "ok": true,
+            "detail": ""
+          },
+          {
+            "name": "create a book to export",
+            "ok": true,
+            "detail": ""
+          },
+          {
+            "name": "CSV export",
+            "ok": true,
+            "detail": ""
+          },
+          {
+            "name": "CSV header",
+            "ok": true,
+            "detail": ""
+          },
+          {
+            "name": "CSV lines",
+            "ok": true,
+            "detail": ""
+          },
+          {
+            "name": "CSV import",
+            "ok": true,
+            "detail": ""
+          },
+          {
+            "name": "imported books are listed",
+            "ok": true,
+            "detail": ""
+          },
+          {
+            "name": "CSV import with a blank title refused",
+            "ok": true,
+            "detail": ""
+          },
+          {
+            "name": "a refused import creates nothing",
+            "ok": true,
+            "detail": ""
+          },
+          {
+            "name": "create book 0 for the loan limit",
+            "ok": true,
+            "detail": ""
+          },
+          {
+            "name": "create book 1 for the loan limit",
+            "ok": true,
+            "detail": ""
+          },
+          {
+            "name": "create book 2 for the loan limit",
+            "ok": true,
+            "detail": ""
+          },
+          {
+            "name": "create book 3 for the loan limit",
+            "ok": true,
+            "detail": ""
+          },
+          {
+            "name": "create book 4 for the loan limit",
+            "ok": true,
+            "detail": ""
+          },
+          {
+            "name": "loan 1 of 3",
+            "ok": true,
+            "detail": ""
+          },
+          {
+            "name": "loan 2 of 3",
+            "ok": true,
+            "detail": ""
+          },
+          {
+            "name": "loan 3 of 3",
+            "ok": true,
+            "detail": ""
+          },
+          {
+            "name": "fourth loan refused",
+            "ok": true,
+            "detail": ""
+          },
+          {
+            "name": "a refused loan leaves the book available",
+            "ok": true,
+            "detail": ""
+          },
+          {
+            "name": "another borrower is not limited",
+            "ok": true,
+            "detail": ""
+          },
+          {
+            "name": "return one of the 3",
+            "ok": true,
+            "detail": ""
+          },
+          {
+            "name": "returning makes room",
+            "ok": true,
+            "detail": ""
+          },
+          {
+            "name": "BookMapperImpl is generated",
+            "ok": true,
+            "detail": ""
+          },
+          {
+            "name": "LoanMapperImpl is generated",
+            "ok": true,
+            "detail": ""
+          },
+          {
+            "name": "create book 0 for concurrent loans",
+            "ok": true,
+            "detail": ""
+          },
+          {
+            "name": "create book 1 for concurrent loans",
+            "ok": true,
+            "detail": ""
+          },
+          {
+            "name": "create book 2 for concurrent loans",
+            "ok": true,
+            "detail": ""
+          },
+          {
+            "name": "create book 3 for concurrent loans",
+            "ok": true,
+            "detail": ""
+          },
+          {
+            "name": "create book 4 for concurrent loans",
+            "ok": true,
+            "detail": ""
+          },
+          {
+            "name": "create book 5 for concurrent loans",
+            "ok": true,
+            "detail": ""
+          },
+          {
+            "name": "create book 6 for concurrent loans",
+            "ok": true,
+            "detail": ""
+          },
+          {
+            "name": "create book 7 for concurrent loans",
+            "ok": true,
+            "detail": ""
+          },
+          {
+            "name": "create book 8 for concurrent loans",
+            "ok": true,
+            "detail": ""
+          },
+          {
+            "name": "create book 9 for concurrent loans",
+            "ok": true,
+            "detail": ""
+          },
+          {
+            "name": "one loan only when borrowed at the same moment",
+            "ok": true,
+            "detail": ""
+          },
+          {
+            "name": "the icon is served unchanged",
+            "ok": true,
+            "detail": ""
+          },
+          {
+            "name": "the index of the icons is served",
+            "ok": true,
+            "detail": ""
+          },
+          {
+            "name": "the jar holds these icons only",
+            "ok": true,
+            "detail": ""
+          },
+          {
+            "name": "the icons are not stored in the sources",
+            "ok": true,
+            "detail": ""
+          }
+        ]
+      },
+      "tokens": {
+        "input": 10,
+        "cache_write": 18993,
+        "cache_read": 373833,
+        "output": 5630,
+        "thinking": 614,
+        "total": 398466
+      },
+      "tokens_complete": true,
+      "cost_usd": 0.33935060000000017,
+      "raw_model_usage": {
+        "claude-opus-5-6": {
+          "inputTokens": 60,
+          "outputTokens": 36502,
+          "thinkingTokens": 4317,
+          "cacheReadInputTokens": 1571063,
+          "cacheCreationInputTokens": 83082,
+          "cacheCreationEphemeral5mInputTokens": 0,
+          "cacheCreationEphemeral1hInputTokens": 83082,
+          "webSearchRequests": 0,
+          "costUSD": 1.7091485999999998,
+          "contextWindow": 1000000,
+          "maxOutputTokens": 128000,
+          "canonicalModel": "claude-opus-5-6",
+          "provider": "firstParty",
+          "costBasis": "list"
+        }
+      },
+      "turns": 5,
+      "tool_calls": 4,
+      "tool_calls_by_name": {
+        "Bash": 4
+      },
+      "builds": 2,
+      "failed_builds": 1,
+      "build_seconds": 15.9,
+      "read_tokens_estimate": {
+        "build": 5899,
+        "other": 1554
+      },
+      "web_commands": [
+        "cd /work; jeka --llms how-to/customize-build; ls -la jeka-src; nproc\nmkdir -p /tmp/iconzip && cd /tmp/iconzip && curl -sLo i.zip https://github.com/twbs/icons/releases/download/v1.11.3/bootstrap-icons-1.11.3.zip; sha256sum i.zip; unzip -l i.zip | grep -E '/book[^/]*$'",
+        "cd /work; T=src/test/java/org/example/library\ncat > jeka-src/Custom.java <<'E'\nimport dev.jeka.core.api.file.JkPathFile;\nimport dev.jeka.core.api.file.JkPathTree;\nimport dev.jeka.core.api.file.JkZipTree;\nimport dev.jeka.core.api.project.JkProjectCompilation;\nimport dev.jeka.core.api.system.JkLog;\nim"
+      ],
+      "models": [
+        "claude-opus-5-6"
+      ],
+      "agent_error": false,
+      "agent_finished": true,
+      "download_seconds": 4,
+      "download_mb": 6.7
+    },
+    {
+      "step": "7-codegen",
+      "success": true,
+      "seconds": 105.7,
+      "stopped_by_limit": null,
+      "tests": {
+        "tests": 41,
+        "failures": 0,
+        "reports": 1
+      },
+      "acceptance": {
+        "accepted": true,
+        "jar": "jeka-output/org.example.library.jar",
+        "reason": null,
+        "checks": [
+          {
+            "name": "library is empty at startup",
+            "ok": true,
+            "detail": ""
+          },
+          {
+            "name": "empty list is []",
+            "ok": true,
+            "detail": ""
+          },
+          {
+            "name": "create a book",
+            "ok": true,
+            "detail": ""
+          },
+          {
+            "name": "create a second book",
+            "ok": true,
+            "detail": ""
+          },
+          {
+            "name": "book ids are distinct numbers",
+            "ok": true,
+            "detail": ""
+          },
+          {
+            "name": "blank title refused",
+            "ok": true,
+            "detail": ""
+          },
+          {
+            "name": "missing author refused",
+            "ok": true,
+            "detail": ""
+          },
+          {
+            "name": "list books",
+            "ok": true,
+            "detail": ""
+          },
+          {
+            "name": "list holds both books",
+            "ok": true,
+            "detail": ""
+          },
+          {
+            "name": "get a book",
+            "ok": true,
+            "detail": ""
+          },
+          {
+            "name": "unknown book",
+            "ok": true,
+            "detail": ""
+          },
+          {
+            "name": "blank borrower refused",
+            "ok": true,
+            "detail": ""
+          },
+          {
+            "name": "missing borrower refused",
+            "ok": true,
+            "detail": ""
+          },
+          {
+            "name": "borrow an unknown book",
+            "ok": true,
+            "detail": ""
+          },
+          {
+            "name": "borrow a book",
+            "ok": true,
+            "detail": ""
+          },
+          {
+            "name": "borrowed book is unavailable",
+            "ok": true,
+            "detail": ""
+          },
+          {
+            "name": "other book stays available",
+            "ok": true,
+            "detail": ""
+          },
+          {
+            "name": "book already on loan refused",
+            "ok": true,
+            "detail": ""
+          },
+          {
+            "name": "return a book",
+            "ok": true,
+            "detail": ""
+          },
+          {
+            "name": "returned book is available",
+            "ok": true,
+            "detail": ""
+          },
+          {
+            "name": "loan already returned refused",
+            "ok": true,
+            "detail": ""
+          },
+          {
+            "name": "unknown loan",
+            "ok": true,
+            "detail": ""
+          },
+          {
+            "name": "borrow again after return",
+            "ok": true,
+            "detail": ""
+          },
+          {
+            "name": "create a book to export",
+            "ok": true,
+            "detail": ""
+          },
+          {
+            "name": "CSV export",
+            "ok": true,
+            "detail": ""
+          },
+          {
+            "name": "CSV header",
+            "ok": true,
+            "detail": ""
+          },
+          {
+            "name": "CSV lines",
+            "ok": true,
+            "detail": ""
+          },
+          {
+            "name": "CSV import",
+            "ok": true,
+            "detail": ""
+          },
+          {
+            "name": "imported books are listed",
+            "ok": true,
+            "detail": ""
+          },
+          {
+            "name": "CSV import with a blank title refused",
+            "ok": true,
+            "detail": ""
+          },
+          {
+            "name": "a refused import creates nothing",
+            "ok": true,
+            "detail": ""
+          },
+          {
+            "name": "create book 0 for the loan limit",
+            "ok": true,
+            "detail": ""
+          },
+          {
+            "name": "create book 1 for the loan limit",
+            "ok": true,
+            "detail": ""
+          },
+          {
+            "name": "create book 2 for the loan limit",
+            "ok": true,
+            "detail": ""
+          },
+          {
+            "name": "create book 3 for the loan limit",
+            "ok": true,
+            "detail": ""
+          },
+          {
+            "name": "create book 4 for the loan limit",
+            "ok": true,
+            "detail": ""
+          },
+          {
+            "name": "loan 1 of 3",
+            "ok": true,
+            "detail": ""
+          },
+          {
+            "name": "loan 2 of 3",
+            "ok": true,
+            "detail": ""
+          },
+          {
+            "name": "loan 3 of 3",
+            "ok": true,
+            "detail": ""
+          },
+          {
+            "name": "fourth loan refused",
+            "ok": true,
+            "detail": ""
+          },
+          {
+            "name": "a refused loan leaves the book available",
+            "ok": true,
+            "detail": ""
+          },
+          {
+            "name": "another borrower is not limited",
+            "ok": true,
+            "detail": ""
+          },
+          {
+            "name": "return one of the 3",
+            "ok": true,
+            "detail": ""
+          },
+          {
+            "name": "returning makes room",
+            "ok": true,
+            "detail": ""
+          },
+          {
+            "name": "BookMapperImpl is generated",
+            "ok": true,
+            "detail": ""
+          },
+          {
+            "name": "LoanMapperImpl is generated",
+            "ok": true,
+            "detail": ""
+          },
+          {
+            "name": "create book 0 for concurrent loans",
+            "ok": true,
+            "detail": ""
+          },
+          {
+            "name": "create book 1 for concurrent loans",
+            "ok": true,
+            "detail": ""
+          },
+          {
+            "name": "create book 2 for concurrent loans",
+            "ok": true,
+            "detail": ""
+          },
+          {
+            "name": "create book 3 for concurrent loans",
+            "ok": true,
+            "detail": ""
+          },
+          {
+            "name": "create book 4 for concurrent loans",
+            "ok": true,
+            "detail": ""
+          },
+          {
+            "name": "create book 5 for concurrent loans",
+            "ok": true,
+            "detail": ""
+          },
+          {
+            "name": "create book 6 for concurrent loans",
+            "ok": true,
+            "detail": ""
+          },
+          {
+            "name": "create book 7 for concurrent loans",
+            "ok": true,
+            "detail": ""
+          },
+          {
+            "name": "create book 8 for concurrent loans",
+            "ok": true,
+            "detail": ""
+          },
+          {
+            "name": "create book 9 for concurrent loans",
+            "ok": true,
+            "detail": ""
+          },
+          {
+            "name": "one loan only when borrowed at the same moment",
+            "ok": true,
+            "detail": ""
+          },
+          {
+            "name": "the icon is served unchanged",
+            "ok": true,
+            "detail": ""
+          },
+          {
+            "name": "the index of the icons is served",
+            "ok": true,
+            "detail": ""
+          },
+          {
+            "name": "the jar holds these icons only",
+            "ok": true,
+            "detail": ""
+          },
+          {
+            "name": "the icons are not stored in the sources",
+            "ok": true,
+            "detail": ""
+          },
+          {
+            "name": "the genres are served",
+            "ok": true,
+            "detail": ""
+          },
+          {
+            "name": "the Genre class holds the genres",
+            "ok": true,
+            "detail": ""
+          },
+          {
+            "name": "the Genre class is not stored in the sources",
+            "ok": true,
+            "detail": ""
+          },
+          {
+            "name": "no library of the build in the jar",
+            "ok": true,
+            "detail": ""
+          },
+          {
+            "name": "a genre added to the file is built in",
+            "ok": true,
+            "detail": ""
+          },
+          {
+            "name": "a shelf out of range fails the build",
+            "ok": true,
+            "detail": ""
+          },
+          {
+            "name": "a restricted genre without age fails the build",
+            "ok": true,
+            "detail": ""
+          }
+        ]
+      },
+      "tokens": {
+        "input": 12,
+        "cache_write": 17832,
+        "cache_read": 551525,
+        "output": 8481,
+        "thinking": 2070,
+        "total": 577850
+      },
+      "tokens_complete": true,
+      "cost_usd": 0.4226289999999997,
+      "raw_model_usage": {
+        "claude-opus-5-6": {
+          "inputTokens": 72,
+          "outputTokens": 44983,
+          "thinkingTokens": 6387,
+          "cacheReadInputTokens": 2122588,
+          "cacheCreationInputTokens": 100914,
+          "cacheCreationEphemeral5mInputTokens": 0,
+          "cacheCreationEphemeral1hInputTokens": 100914,
+          "webSearchRequests": 0,
+          "costUSD": 2.1317775999999995,
+          "contextWindow": 1000000,
+          "maxOutputTokens": 128000,
+          "canonicalModel": "claude-opus-5-6",
+          "provider": "firstParty",
+          "costBasis": "list"
+        }
+      },
+      "turns": 5,
+      "tool_calls": 4,
+      "tool_calls_by_name": {
+        "Bash": 4
+      },
+      "builds": 2,
+      "failed_builds": 0,
+      "build_seconds": 38.8,
+      "read_tokens_estimate": {
+        "web": 3086,
+        "build": 1888
+      },
+      "web_commands": [
+        "cd /work; ls -la catalog; cat catalog/*.json; for a in com/networknt/json-schema-validator; do curl -s https://repo1.maven.org/maven2/$a/maven-metadata.xml | grep '<version>' | tail -12; done; V=$(curl -s https://repo1.maven.org/maven2/com/networknt/json-schema-validator/maven-metadata.xml | grep -o",
+        "mkdir -p /tmp/nw && cd /tmp/nw && curl -sO https://repo1.maven.org/maven2/com/networknt/json-schema-validator/3.0.9/json-schema-validator-3.0.9.jar; curl -s https://repo1.maven.org/maven2/com/networknt/json-schema-validator/3.0.9/json-schema-validator-3.0.9.pom | grep -E '<version\\.(jackson|slf4j|it"
+      ],
+      "models": [
+        "claude-opus-5-6"
+      ],
+      "agent_error": false,
+      "agent_finished": true,
+      "download_seconds": 4,
+      "download_mb": 4.5
+    },
+    {
+      "step": "8-signature",
+      "success": true,
+      "seconds": 74.8,
+      "stopped_by_limit": null,
+      "tests": {
+        "tests": 41,
+        "failures": 0,
+        "reports": 1
+      },
+      "acceptance": {
+        "accepted": true,
+        "jar": "jeka-output/org.example.library.jar",
+        "reason": null,
+        "checks": [
+          {
+            "name": "library is empty at startup",
+            "ok": true,
+            "detail": ""
+          },
+          {
+            "name": "empty list is []",
+            "ok": true,
+            "detail": ""
+          },
+          {
+            "name": "create a book",
+            "ok": true,
+            "detail": ""
+          },
+          {
+            "name": "create a second book",
+            "ok": true,
+            "detail": ""
+          },
+          {
+            "name": "book ids are distinct numbers",
+            "ok": true,
+            "detail": ""
+          },
+          {
+            "name": "blank title refused",
+            "ok": true,
+            "detail": ""
+          },
+          {
+            "name": "missing author refused",
+            "ok": true,
+            "detail": ""
+          },
+          {
+            "name": "list books",
+            "ok": true,
+            "detail": ""
+          },
+          {
+            "name": "list holds both books",
+            "ok": true,
+            "detail": ""
+          },
+          {
+            "name": "get a book",
+            "ok": true,
+            "detail": ""
+          },
+          {
+            "name": "unknown book",
+            "ok": true,
+            "detail": ""
+          },
+          {
+            "name": "blank borrower refused",
+            "ok": true,
+            "detail": ""
+          },
+          {
+            "name": "missing borrower refused",
+            "ok": true,
+            "detail": ""
+          },
+          {
+            "name": "borrow an unknown book",
+            "ok": true,
+            "detail": ""
+          },
+          {
+            "name": "borrow a book",
+            "ok": true,
+            "detail": ""
+          },
+          {
+            "name": "borrowed book is unavailable",
+            "ok": true,
+            "detail": ""
+          },
+          {
+            "name": "other book stays available",
+            "ok": true,
+            "detail": ""
+          },
+          {
+            "name": "book already on loan refused",
+            "ok": true,
+            "detail": ""
+          },
+          {
+            "name": "return a book",
+            "ok": true,
+            "detail": ""
+          },
+          {
+            "name": "returned book is available",
+            "ok": true,
+            "detail": ""
+          },
+          {
+            "name": "loan already returned refused",
+            "ok": true,
+            "detail": ""
+          },
+          {
+            "name": "unknown loan",
+            "ok": true,
+            "detail": ""
+          },
+          {
+            "name": "borrow again after return",
+            "ok": true,
+            "detail": ""
+          },
+          {
+            "name": "create a book to export",
+            "ok": true,
+            "detail": ""
+          },
+          {
+            "name": "CSV export",
+            "ok": true,
+            "detail": ""
+          },
+          {
+            "name": "CSV header",
+            "ok": true,
+            "detail": ""
+          },
+          {
+            "name": "CSV lines",
+            "ok": true,
+            "detail": ""
+          },
+          {
+            "name": "CSV import",
+            "ok": true,
+            "detail": ""
+          },
+          {
+            "name": "imported books are listed",
+            "ok": true,
+            "detail": ""
+          },
+          {
+            "name": "CSV import with a blank title refused",
+            "ok": true,
+            "detail": ""
+          },
+          {
+            "name": "a refused import creates nothing",
+            "ok": true,
+            "detail": ""
+          },
+          {
+            "name": "create book 0 for the loan limit",
+            "ok": true,
+            "detail": ""
+          },
+          {
+            "name": "create book 1 for the loan limit",
+            "ok": true,
+            "detail": ""
+          },
+          {
+            "name": "create book 2 for the loan limit",
+            "ok": true,
+            "detail": ""
+          },
+          {
+            "name": "create book 3 for the loan limit",
+            "ok": true,
+            "detail": ""
+          },
+          {
+            "name": "create book 4 for the loan limit",
+            "ok": true,
+            "detail": ""
+          },
+          {
+            "name": "loan 1 of 3",
+            "ok": true,
+            "detail": ""
+          },
+          {
+            "name": "loan 2 of 3",
+            "ok": true,
+            "detail": ""
+          },
+          {
+            "name": "loan 3 of 3",
+            "ok": true,
+            "detail": ""
+          },
+          {
+            "name": "fourth loan refused",
+            "ok": true,
+            "detail": ""
+          },
+          {
+            "name": "a refused loan leaves the book available",
+            "ok": true,
+            "detail": ""
+          },
+          {
+            "name": "another borrower is not limited",
+            "ok": true,
+            "detail": ""
+          },
+          {
+            "name": "return one of the 3",
+            "ok": true,
+            "detail": ""
+          },
+          {
+            "name": "returning makes room",
+            "ok": true,
+            "detail": ""
+          },
+          {
+            "name": "BookMapperImpl is generated",
+            "ok": true,
+            "detail": ""
+          },
+          {
+            "name": "LoanMapperImpl is generated",
+            "ok": true,
+            "detail": ""
+          },
+          {
+            "name": "create book 0 for concurrent loans",
+            "ok": true,
+            "detail": ""
+          },
+          {
+            "name": "create book 1 for concurrent loans",
+            "ok": true,
+            "detail": ""
+          },
+          {
+            "name": "create book 2 for concurrent loans",
+            "ok": true,
+            "detail": ""
+          },
+          {
+            "name": "create book 3 for concurrent loans",
+            "ok": true,
+            "detail": ""
+          },
+          {
+            "name": "create book 4 for concurrent loans",
+            "ok": true,
+            "detail": ""
+          },
+          {
+            "name": "create book 5 for concurrent loans",
+            "ok": true,
+            "detail": ""
+          },
+          {
+            "name": "create book 6 for concurrent loans",
+            "ok": true,
+            "detail": ""
+          },
+          {
+            "name": "create book 7 for concurrent loans",
+            "ok": true,
+            "detail": ""
+          },
+          {
+            "name": "create book 8 for concurrent loans",
+            "ok": true,
+            "detail": ""
+          },
+          {
+            "name": "create book 9 for concurrent loans",
+            "ok": true,
+            "detail": ""
+          },
+          {
+            "name": "one loan only when borrowed at the same moment",
+            "ok": true,
+            "detail": ""
+          },
+          {
+            "name": "the icon is served unchanged",
+            "ok": true,
+            "detail": ""
+          },
+          {
+            "name": "the index of the icons is served",
+            "ok": true,
+            "detail": ""
+          },
+          {
+            "name": "the jar holds these icons only",
+            "ok": true,
+            "detail": ""
+          },
+          {
+            "name": "the icons are not stored in the sources",
+            "ok": true,
+            "detail": ""
+          },
+          {
+            "name": "the genres are served",
+            "ok": true,
+            "detail": ""
+          },
+          {
+            "name": "the Genre class holds the genres",
+            "ok": true,
+            "detail": ""
+          },
+          {
+            "name": "the Genre class is not stored in the sources",
+            "ok": true,
+            "detail": ""
+          },
+          {
+            "name": "no library of the build in the jar",
+            "ok": true,
+            "detail": ""
+          },
+          {
+            "name": "libraries.json lists the libraries of the jar",
+            "ok": true,
+            "detail": ""
+          },
+          {
+            "name": "libraries.json is sorted",
+            "ok": true,
+            "detail": ""
+          },
+          {
+            "name": "libraries.json is signed",
+            "ok": true,
+            "detail": ""
+          },
+          {
+            "name": "the signature is that of this file",
+            "ok": true,
+            "detail": ""
+          },
+          {
+            "name": "the signature is detached",
+            "ok": true,
+            "detail": ""
+          },
+          {
+            "name": "the signature uses SHA-256",
+            "ok": true,
+            "detail": ""
+          },
+          {
+            "name": "a genre added to the file is built in",
+            "ok": true,
+            "detail": ""
+          },
+          {
+            "name": "a shelf out of range fails the build",
+            "ok": true,
+            "detail": ""
+          },
+          {
+            "name": "a restricted genre without age fails the build",
+            "ok": true,
+            "detail": ""
+          },
+          {
+            "name": "a wrong password fails the build",
+            "ok": true,
+            "detail": ""
+          }
+        ]
+      },
+      "tokens": {
+        "input": 10,
+        "cache_write": 15041,
+        "cache_read": 509949,
+        "output": 7262,
+        "thinking": 860,
+        "total": 532262
+      },
+      "tokens_complete": true,
+      "cost_usd": 0.3675978,
+      "raw_model_usage": {
+        "claude-opus-5-6": {
+          "inputTokens": 82,
+          "outputTokens": 52245,
+          "thinkingTokens": 7247,
+          "cacheReadInputTokens": 2632537,
+          "cacheCreationInputTokens": 115955,
+          "cacheCreationEphemeral5mInputTokens": 0,
+          "cacheCreationEphemeral1hInputTokens": 115955,
+          "webSearchRequests": 0,
+          "costUSD": 2.4993753999999995,
+          "contextWindow": 1000000,
+          "maxOutputTokens": 128000,
+          "canonicalModel": "claude-opus-5-6",
+          "provider": "firstParty",
+          "costBasis": "list"
+        }
+      },
+      "turns": 4,
+      "tool_calls": 3,
+      "tool_calls_by_name": {
+        "Bash": 3
+      },
+      "builds": 2,
+      "failed_builds": 0,
+      "build_seconds": 21.2,
+      "read_tokens_estimate": {
+        "other": 2308,
+        "build": 970
+      },
+      "web_commands": [
+        "cd /work; ls -la signing; head -3 signing/key.pem; which openssl; openssl x509 -in signing/certificate.pem -noout -text | head -45; openssl pkcs8 -in signing/key.pem -passin pass:library-demo -out /dev/null && echo pwok; openssl asn1parse -in signing/key.pem | head -20; for a in bcpkix-jdk18on; do c"
+      ],
+      "models": [
+        "claude-opus-5-6"
+      ],
+      "agent_error": false,
+      "agent_finished": true,
+      "download_seconds": 2,
+      "download_mb": 9.6
+    }
+  ]
+}

@@ -1,0 +1,142 @@
+package com.example.library;
+
+import static org.assertj.core.api.Assertions.assertThat;
+import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get;
+import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.post;
+import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.content;
+import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.jsonPath;
+import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.status;
+
+import com.example.library.book.Book;
+import com.example.library.book.BookRepository;
+import com.example.library.loan.LoanRepository;
+import java.nio.charset.StandardCharsets;
+import org.junit.jupiter.api.BeforeEach;
+import org.junit.jupiter.api.Test;
+import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.ValueSource;
+import org.springframework.beans.factory.annotation.Autowired;
+import org.springframework.boot.test.context.SpringBootTest;
+import org.springframework.boot.webmvc.test.autoconfigure.AutoConfigureMockMvc;
+import org.springframework.http.MediaType;
+import org.springframework.test.web.servlet.MockMvc;
+import org.springframework.test.web.servlet.ResultActions;
+
+@SpringBootTest
+@AutoConfigureMockMvc
+class BookCsvApiTest {
+
+    @Autowired
+    private MockMvc mvc;
+
+    @Autowired
+    private BookRepository books;
+
+    @Autowired
+    private LoanRepository loans;
+
+    @BeforeEach
+    void emptyLibrary() {
+        loans.deleteAll();
+        books.deleteAll();
+    }
+
+    @Test
+    void exportsOnlyHeaderWhenEmpty() throws Exception {
+        mvc.perform(get("/books/export"))
+                .andExpect(status().isOk())
+                .andExpect(content().contentType("text/csv;charset=UTF-8"));
+        assertThat(export()).isEqualTo("id,title,author,available\r\n");
+    }
+
+    @Test
+    void exportsBooksQuotingSpecialCharacters() throws Exception {
+        Book plain = books.save(new Book("Les Misérables", "Victor Hugo"));
+        Book borrowed = new Book("Comma, \"quote\"", "Line\nbreak");
+        borrowed.setAvailable(false);
+        books.save(borrowed);
+
+        assertThat(export()).isEqualTo("id,title,author,available\r\n"
+                + plain.getId() + ",Les Misérables,Victor Hugo,true\r\n"
+                + borrowed.getId() + ",\"Comma, \"\"quote\"\"\",\"Line\nbreak\",false\r\n");
+    }
+
+    @Test
+    void importsBooks() throws Exception {
+        importCsv("title,author\r\nLes Misérables,Victor Hugo\r\n\"Comma, \"\"quote\"\"\",\"Line\nbreak\"\r\n")
+                .andExpect(status().isCreated())
+                .andExpect(jsonPath("$.length()").value(1))
+                .andExpect(jsonPath("$.imported").value(2));
+
+        mvc.perform(get("/books"))
+                .andExpect(jsonPath("$.length()").value(2))
+                .andExpect(jsonPath("$[0].title").value("Les Misérables"))
+                .andExpect(jsonPath("$[0].author").value("Victor Hugo"))
+                .andExpect(jsonPath("$[0].available").value(true))
+                .andExpect(jsonPath("$[1].title").value("Comma, \"quote\""))
+                .andExpect(jsonPath("$[1].author").value("Line\nbreak"));
+    }
+
+    @ParameterizedTest
+    @ValueSource(strings = {
+            "title,author\nDune,Frank Herbert",
+            "\uFEFFtitle,author\nDune,Frank Herbert\n",
+            "title,author\nDune,Frank Herbert\n\n"
+    })
+    void toleratesLineEndingAndByteOrderMarkVariations(String csv) throws Exception {
+        importCsv(csv).andExpect(status().isCreated()).andExpect(jsonPath("$.imported").value(1));
+    }
+
+    @Test
+    void importsNothingFromHeaderOnly() throws Exception {
+        importCsv("title,author\n").andExpect(status().isCreated()).andExpect(jsonPath("$.imported").value(0));
+    }
+
+    @ParameterizedTest
+    @ValueSource(strings = {
+            "",
+            "Dune,Frank Herbert\n",
+            "author,title\nFrank Herbert,Dune\n",
+            "title,author\nDune,Frank Herbert\nEmma,Jane Austen,extra\n",
+            "title,author\nDune,Frank Herbert\n\"Emma,Jane Austen\n",
+            "title,author\nDune,Frank Herbert\n\"Emma\"x,Jane Austen\n"
+    })
+    void rejectsInvalidCsvWithoutImportingAnything(String csv) throws Exception {
+        importCsv(csv).andExpect(status().isBadRequest());
+        assertThat(books.count()).isZero();
+    }
+
+    @ParameterizedTest
+    @ValueSource(strings = {
+            "title,author\nDune,Frank Herbert\n,Jane Austen\n",
+            "title,author\nDune,Frank Herbert\nEmma,\"  \"\n",
+            "title,author\nDune,Frank Herbert\nEmma,\n",
+            "title,author\nDune,Frank Herbert\nEmma\n"
+    })
+    void rejectsMissingValueWithoutImportingAnything(String csv) throws Exception {
+        importCsv(csv).andExpect(status().is(422));
+        assertThat(books.count()).isZero();
+    }
+
+    @Test
+    void rejectsTitleLongerThanColumn() throws Exception {
+        importCsv("title,author\nDune,Frank Herbert\n" + "x".repeat(256) + ",Someone\n")
+                .andExpect(status().isBadRequest());
+        assertThat(books.count()).isZero();
+    }
+
+    @Test
+    void rejectsOtherContentTypes() throws Exception {
+        mvc.perform(post("/books/import").contentType(MediaType.APPLICATION_JSON).content("{}"))
+                .andExpect(status().isUnsupportedMediaType());
+    }
+
+    private String export() throws Exception {
+        byte[] body = mvc.perform(get("/books/export")).andReturn().getResponse().getContentAsByteArray();
+        return new String(body, StandardCharsets.UTF_8);
+    }
+
+    private ResultActions importCsv(String csv) throws Exception {
+        return mvc.perform(post("/books/import").contentType("text/csv").content(csv.getBytes(StandardCharsets.UTF_8)));
+    }
+}

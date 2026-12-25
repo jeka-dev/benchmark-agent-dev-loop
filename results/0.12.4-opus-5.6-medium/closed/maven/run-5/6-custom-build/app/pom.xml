@@ -1,0 +1,130 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<project xmlns="http://maven.apache.org/POM/4.0.0"
+         xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance"
+         xsi:schemaLocation="http://maven.apache.org/POM/4.0.0 https://maven.apache.org/xsd/maven-4.0.0.xsd">
+    <modelVersion>4.0.0</modelVersion>
+
+    <parent>
+        <groupId>org.springframework.boot</groupId>
+        <artifactId>spring-boot-starter-parent</artifactId>
+        <version>4.2.1</version>
+        <relativePath/>
+    </parent>
+
+    <groupId>com.example</groupId>
+    <artifactId>library</artifactId>
+    <version>1.0.0</version>
+
+    <properties>
+        <java.version>21</java.version>
+        <commons-csv.version>1.14.1</commons-csv.version>
+        <mapstruct.version>1.6.3</mapstruct.version>
+        <icons.url>https://github.com/twbs/icons/releases/download/v1.11.3/bootstrap-icons-1.11.3.zip</icons.url>
+        <icons.sha256>100a3d6bd8484d52010b44fa81a2d5b5653f6ddffc20ed6eb346f6517ab64e4f</icons.sha256>
+    </properties>
+
+    <dependencies>
+        <dependency>
+            <groupId>org.springframework.boot</groupId>
+            <artifactId>spring-boot-starter-webmvc</artifactId>
+        </dependency>
+        <dependency>
+            <groupId>org.springframework.boot</groupId>
+            <artifactId>spring-boot-starter-data-jpa</artifactId>
+        </dependency>
+        <dependency>
+            <groupId>org.springframework.boot</groupId>
+            <artifactId>spring-boot-starter-validation</artifactId>
+        </dependency>
+        <dependency>
+            <groupId>org.apache.commons</groupId>
+            <artifactId>commons-csv</artifactId>
+            <version>${commons-csv.version}</version>
+        </dependency>
+        <dependency>
+            <groupId>org.mapstruct</groupId>
+            <artifactId>mapstruct</artifactId>
+            <version>${mapstruct.version}</version>
+        </dependency>
+        <dependency>
+            <groupId>com.h2database</groupId>
+            <artifactId>h2</artifactId>
+            <scope>runtime</scope>
+        </dependency>
+        <dependency>
+            <groupId>org.springframework.boot</groupId>
+            <artifactId>spring-boot-starter-webmvc-test</artifactId>
+            <scope>test</scope>
+        </dependency>
+    </dependencies>
+
+    <build>
+        <plugins>
+            <plugin>
+                <groupId>org.apache.maven.plugins</groupId>
+                <artifactId>maven-compiler-plugin</artifactId>
+                <configuration>
+                    <annotationProcessorPaths>
+                        <path>
+                            <groupId>org.mapstruct</groupId>
+                            <artifactId>mapstruct-processor</artifactId>
+                            <version>${mapstruct.version}</version>
+                        </path>
+                    </annotationProcessorPaths>
+                </configuration>
+            </plugin>
+            <plugin>
+                <groupId>org.springframework.boot</groupId>
+                <artifactId>spring-boot-maven-plugin</artifactId>
+            </plugin>
+            <plugin>
+                <groupId>org.apache.maven.plugins</groupId>
+                <artifactId>maven-antrun-plugin</artifactId>
+                <executions>
+                    <execution>
+                        <id>embed-icons</id>
+                        <phase>process-resources</phase>
+                        <goals>
+                            <goal>run</goal>
+                        </goals>
+                        <configuration>
+                            <target>
+                                <property name="iconsZip" location="${project.build.directory}/icons/icons.zip"/>
+                                <!-- Spring Boot serves classpath:/static/ over HTTP -->
+                                <property name="iconsDir" location="${project.build.outputDirectory}/static/icons"/>
+
+                                <!-- Download once per clean build, but verify every time -->
+                                <mkdir dir="${project.build.directory}/icons"/>
+                                <get src="${icons.url}" dest="${iconsZip}" skipexisting="true" retries="3"/>
+                                <checksum file="${iconsZip}" algorithm="SHA-256" property="${icons.sha256}"
+                                          verifyproperty="iconsZipValid"/>
+                                <condition property="iconsZipInvalid">
+                                    <isfalse value="${iconsZipValid}"/>
+                                </condition>
+                                <!-- Do not let a corrupt download be reused by the next build -->
+                                <delete file="${iconsZip}" if:set="iconsZipInvalid" xmlns:if="ant:if"/>
+                                <fail if="iconsZipInvalid"
+                                      message="SHA-256 of ${icons.url} is not ${icons.sha256}"/>
+
+                                <delete dir="${iconsDir}"/>
+                                <unzip src="${iconsZip}" dest="${iconsDir}">
+                                    <patternset includes="**/book*.svg"/>
+                                    <mapper type="flatten"/>
+                                </unzip>
+
+                                <pathconvert property="iconNames" pathsep="&quot;,&quot;">
+                                    <sort>
+                                        <fileset dir="${iconsDir}" includes="*.svg"/>
+                                        <name xmlns="antlib:org.apache.tools.ant.types.resources.comparators"/>
+                                    </sort>
+                                    <flattenmapper/>
+                                </pathconvert>
+                                <echo file="${iconsDir}/index.json" encoding="UTF-8">["${iconNames}"]</echo>
+                            </target>
+                        </configuration>
+                    </execution>
+                </executions>
+            </plugin>
+        </plugins>
+    </build>
+</project>

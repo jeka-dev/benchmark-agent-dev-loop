@@ -1,0 +1,55 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!--
+  Embeds the book icons of Bootstrap Icons in the application. Run by Maven (see maven-antrun-plugin
+  in pom.xml), which provides:
+    icons.work.dir    where the downloaded archive is kept
+    icons.output.dir  where the icons and index.json are written
+-->
+<project name="icons" default="embed-icons">
+
+    <property name="icons.version" value="1.11.3"/>
+    <property name="icons.url"
+              value="https://github.com/twbs/icons/releases/download/v${icons.version}/bootstrap-icons-${icons.version}.zip"/>
+    <property name="icons.sha256" value="100a3d6bd8484d52010b44fa81a2d5b5653f6ddffc20ed6eb346f6517ab64e4f"/>
+    <property name="icons.archive" location="${icons.work.dir}/bootstrap-icons-${icons.version}.zip"/>
+
+    <!-- An archive left by a previous build is reused only if its checksum is right -->
+    <target name="check-existing-archive">
+        <condition property="icons.archive.valid">
+            <and>
+                <available file="${icons.archive}" type="file"/>
+                <checksum file="${icons.archive}" algorithm="SHA-256" property="${icons.sha256}"/>
+            </and>
+        </condition>
+    </target>
+
+    <target name="download" depends="check-existing-archive" unless="icons.archive.valid">
+        <mkdir dir="${icons.work.dir}"/>
+        <get src="${icons.url}" dest="${icons.archive}" retries="3" maxtime="120"/>
+        <checksum file="${icons.archive}" algorithm="SHA-256" property="icons.actual.sha256"/>
+        <fail message="Wrong SHA-256 for ${icons.url}: expected ${icons.sha256} but was ${icons.actual.sha256}">
+            <condition>
+                <not>
+                    <equals arg1="${icons.actual.sha256}" arg2="${icons.sha256}" casesensitive="false"/>
+                </not>
+            </condition>
+        </fail>
+    </target>
+
+    <target name="embed-icons" depends="download">
+        <delete dir="${icons.output.dir}"/>
+        <mkdir dir="${icons.output.dir}"/>
+        <unzip src="${icons.archive}" dest="${icons.output.dir}">
+            <patternset includes="**/book*.svg"/>
+            <flattenmapper/>
+        </unzip>
+
+        <pathconvert property="icons.names" pathsep="&quot;,&quot;">
+            <sort>
+                <fileset dir="${icons.output.dir}" includes="*.svg"/>
+            </sort>
+            <flattenmapper/>
+        </pathconvert>
+        <echo file="${icons.output.dir}/index.json" encoding="UTF-8">["${icons.names}"]</echo>
+    </target>
+</project>

@@ -1,0 +1,130 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<project xmlns="http://maven.apache.org/POM/4.0.0"
+         xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance"
+         xsi:schemaLocation="http://maven.apache.org/POM/4.0.0 https://maven.apache.org/xsd/maven-4.0.0.xsd">
+    <modelVersion>4.0.0</modelVersion>
+
+    <parent>
+        <groupId>org.springframework.boot</groupId>
+        <artifactId>spring-boot-starter-parent</artifactId>
+        <version>4.1.4</version>
+        <relativePath/>
+    </parent>
+
+    <groupId>com.example</groupId>
+    <artifactId>library</artifactId>
+    <version>1.0.0</version>
+    <name>library</name>
+    <description>REST API to manage library books and loans</description>
+
+    <properties>
+        <java.version>21</java.version>
+        <commons-csv.version>1.14.1</commons-csv.version>
+        <mapstruct.version>1.6.3</mapstruct.version>
+        <icons.url>https://github.com/twbs/icons/releases/download/v1.11.3/bootstrap-icons-1.11.3.zip</icons.url>
+        <icons.sha256>100a3d6bd8484d52010b44fa81a2d5b5653f6ddffc20ed6eb346f6517ab64e4f</icons.sha256>
+    </properties>
+
+    <dependencies>
+        <dependency>
+            <groupId>org.springframework.boot</groupId>
+            <artifactId>spring-boot-starter-webmvc</artifactId>
+        </dependency>
+        <dependency>
+            <groupId>org.springframework.boot</groupId>
+            <artifactId>spring-boot-starter-data-jpa</artifactId>
+        </dependency>
+        <dependency>
+            <groupId>org.springframework.boot</groupId>
+            <artifactId>spring-boot-starter-validation</artifactId>
+        </dependency>
+        <dependency>
+            <groupId>org.apache.commons</groupId>
+            <artifactId>commons-csv</artifactId>
+            <version>${commons-csv.version}</version>
+        </dependency>
+        <dependency>
+            <groupId>org.mapstruct</groupId>
+            <artifactId>mapstruct</artifactId>
+            <version>${mapstruct.version}</version>
+        </dependency>
+        <dependency>
+            <groupId>com.h2database</groupId>
+            <artifactId>h2</artifactId>
+            <scope>runtime</scope>
+        </dependency>
+        <dependency>
+            <groupId>org.springframework.boot</groupId>
+            <artifactId>spring-boot-starter-webmvc-test</artifactId>
+            <scope>test</scope>
+        </dependency>
+    </dependencies>
+
+    <build>
+        <plugins>
+            <plugin>
+                <groupId>org.apache.maven.plugins</groupId>
+                <artifactId>maven-compiler-plugin</artifactId>
+                <configuration>
+                    <annotationProcessorPaths>
+                        <path>
+                            <groupId>org.mapstruct</groupId>
+                            <artifactId>mapstruct-processor</artifactId>
+                            <version>${mapstruct.version}</version>
+                        </path>
+                    </annotationProcessorPaths>
+                </configuration>
+            </plugin>
+            <!-- Downloads the icons, checks them, and embeds the book ones, with their index, as static resources. -->
+            <plugin>
+                <groupId>org.apache.maven.plugins</groupId>
+                <artifactId>maven-antrun-plugin</artifactId>
+                <executions>
+                    <execution>
+                        <id>embed-icons</id>
+                        <phase>generate-resources</phase>
+                        <goals>
+                            <goal>run</goal>
+                        </goals>
+                        <configuration>
+                            <target>
+                                <property name="icons.zip" location="${project.build.directory}/icons/icons.zip"/>
+                                <property name="icons.dir" location="${project.build.outputDirectory}/static/icons"/>
+
+                                <mkdir dir="${project.build.directory}/icons"/>
+                                <get src="${icons.url}" dest="${icons.zip}" skipexisting="true" retries="3"/>
+                                <checksum file="${icons.zip}" algorithm="SHA-256" property="${icons.sha256}"
+                                          verifyProperty="icons.verified"/>
+                                <fail message="SHA-256 of ${icons.zip} is not ${icons.sha256}. Run 'mvn clean' to download it again.">
+                                    <condition>
+                                        <isfalse value="${icons.verified}"/>
+                                    </condition>
+                                </fail>
+
+                                <delete dir="${icons.dir}"/>
+                                <mkdir dir="${icons.dir}"/>
+                                <unzip src="${icons.zip}" dest="${icons.dir}">
+                                    <patternset includes="**/book*.svg"/>
+                                    <mapper type="flatten"/>
+                                </unzip>
+
+                                <pathconvert property="icons.names" pathsep="&quot;,&quot;">
+                                    <sort>
+                                        <fileset dir="${icons.dir}" includes="*.svg"/>
+                                        <name/>
+                                    </sort>
+                                    <mapper type="flatten"/>
+                                </pathconvert>
+                                <echo file="${icons.dir}/index.json" encoding="UTF-8">["${icons.names}"]</echo>
+                            </target>
+                        </configuration>
+                    </execution>
+                </executions>
+            </plugin>
+            <plugin>
+                <groupId>org.springframework.boot</groupId>
+                <artifactId>spring-boot-maven-plugin</artifactId>
+            </plugin>
+        </plugins>
+    </build>
+</project>

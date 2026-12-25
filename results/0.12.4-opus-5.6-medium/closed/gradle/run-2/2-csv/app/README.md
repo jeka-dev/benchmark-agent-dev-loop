@@ -1,0 +1,27 @@
+# Library API
+
+Spring Boot REST API for managing books and loans (Java 21, JPA, in-memory H2).
+
+```sh
+./gradlew build                       # compile, test, package
+java -jar build/libs/library-1.0.0.jar  # listens on port 8080
+```
+
+| Method and path | Purpose | Errors |
+|---|---|---|
+| `POST /books` | Create a book (`title`, `author`) | 400 |
+| `GET /books` | List books | |
+| `GET /books/{id}` | Get a book | 404 |
+| `GET /books/export` | Export books as CSV (`id,title,author,available`) | |
+| `POST /books/import` | Import books from CSV (`title,author`), all or nothing | 400 |
+| `POST /books/{id}/loans` | Borrow a book (`borrower`) | 400, 404, 409 |
+| `POST /loans/{id}/return` | Return a loan | 404, 409 |
+
+Data is lost when the application stops. Text fields are limited to 255 characters.
+
+CSV is always UTF-8. For example:
+
+```sh
+curl localhost:8080/books/export -o books.csv
+curl -H 'Content-Type: text/csv' --data-binary @new-books.csv localhost:8080/books/import
+```

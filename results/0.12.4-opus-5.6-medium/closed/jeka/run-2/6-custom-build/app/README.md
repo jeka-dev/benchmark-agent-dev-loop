@@ -1,0 +1,37 @@
+# Library API
+
+Spring Boot REST API to manage books and loans, with JPA on an in-memory H2 database.
+Built with [JeKa](https://jeka.dev) and Java 21. More build commands are in [AGENTS.md](AGENTS.md).
+
+```shell
+./jeka project: build --clean      # run the tests and create jeka-output/work.jar
+java -jar jeka-output/work.jar     # start on http://localhost:8080 (needs Java 21)
+./jeka project: runJar             # same, with the JDK downloaded by JeKa
+```
+
+The jar is named after the project directory.
+
+| Request | Body | Success | Errors |
+|---|---|---|---|
+| `POST /books` | `{"title", "author"}` | 201 | 400, 422 |
+| `GET /books` | | 200 | |
+| `GET /books/{id}` | | 200 | 404 |
+| `GET /books/export` | | 200, `text/csv` | |
+| `POST /books/import` | CSV with header `title,author` | 201 | 400, 422 |
+| `POST /books/{id}/loans` | `{"borrower"}` | 201 | 400, 404, 409, 422 |
+| `POST /loans/{id}/return` | | 200 | 404, 409 |
+
+Texts are limited to 255 characters: longer ones are rejected with a 400.
+
+CSV files are in UTF-8. An import creates all the books, or none if any line is invalid; empty lines are skipped.
+
+A missing or blank value is rejected with a 422; other invalid requests get a 400.
+
+A borrower can have at most 3 books on loan: a further loan gets a 409. Borrower names are compared ignoring case.
+
+The API returns DTOs, mapped from the JPA entities by `BookMapper` and `LoanMapper`. MapStruct generates their
+implementations during the build, in `jeka-output/generated-sources`.
+
+The build downloads [Bootstrap Icons](https://icons.getbootstrap.com), verifies its checksum, and embeds the icons of
+books in the jar (see `jeka-src/Custom.java`). They are served at `/icons/<name>.svg`, and `/icons/index.json` lists
+their names. The download is kept in `.jeka-work`, so only the first build needs it.
