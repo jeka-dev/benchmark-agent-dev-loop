@@ -1,0 +1,190 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<project xmlns="http://maven.apache.org/POM/4.0.0"
+         xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance"
+         xsi:schemaLocation="http://maven.apache.org/POM/4.0.0 https://maven.apache.org/xsd/maven-4.0.0.xsd">
+    <modelVersion>4.0.0</modelVersion>
+
+    <parent>
+        <groupId>org.springframework.boot</groupId>
+        <artifactId>spring-boot-starter-parent</artifactId>
+        <version>4.2.1</version>
+        <relativePath/>
+    </parent>
+
+    <groupId>com.example</groupId>
+    <artifactId>library</artifactId>
+    <version>1.0.0</version>
+    <name>library</name>
+    <description>REST API to manage library books and loans</description>
+
+    <properties>
+        <java.version>21</java.version>
+        <commons-csv.version>1.14.1</commons-csv.version>
+        <mapstruct.version>1.6.3</mapstruct.version>
+        <json-schema-validator.version>3.0.9</json-schema-validator.version>
+        <icons.version>1.11.3</icons.version>
+        <icons.sha256>100a3d6bd8484d52010b44fa81a2d5b5653f6ddffc20ed6eb346f6517ab64e4f</icons.sha256>
+    </properties>
+
+    <dependencies>
+        <dependency>
+            <groupId>org.springframework.boot</groupId>
+            <artifactId>spring-boot-starter-webmvc</artifactId>
+        </dependency>
+        <dependency>
+            <groupId>org.springframework.boot</groupId>
+            <artifactId>spring-boot-starter-validation</artifactId>
+        </dependency>
+        <dependency>
+            <groupId>org.springframework.boot</groupId>
+            <artifactId>spring-boot-starter-data-jpa</artifactId>
+        </dependency>
+        <dependency>
+            <groupId>org.apache.commons</groupId>
+            <artifactId>commons-csv</artifactId>
+            <version>${commons-csv.version}</version>
+        </dependency>
+        <dependency>
+            <groupId>org.mapstruct</groupId>
+            <artifactId>mapstruct</artifactId>
+            <version>${mapstruct.version}</version>
+        </dependency>
+        <dependency>
+            <groupId>com.h2database</groupId>
+            <artifactId>h2</artifactId>
+            <scope>runtime</scope>
+        </dependency>
+        <dependency>
+            <groupId>org.springframework.boot</groupId>
+            <artifactId>spring-boot-starter-webmvc-test</artifactId>
+            <scope>test</scope>
+        </dependency>
+    </dependencies>
+
+    <build>
+        <plugins>
+            <plugin>
+                <groupId>org.apache.maven.plugins</groupId>
+                <artifactId>maven-antrun-plugin</artifactId>
+                <dependencies>
+                    <!-- Only for the build: not a dependency of the application -->
+                    <dependency>
+                        <groupId>com.networknt</groupId>
+                        <artifactId>json-schema-validator</artifactId>
+                        <version>${json-schema-validator.version}</version>
+                    </dependency>
+                </dependencies>
+                <executions>
+                    <execution>
+                        <id>generate-genres</id>
+                        <phase>generate-sources</phase>
+                        <goals>
+                            <goal>run</goal>
+                        </goals>
+                        <configuration>
+                            <!-- Validates catalog/genres.json and generates the Genre enum from it -->
+                            <target>
+                                <java sourcefile="${project.basedir}/build-tasks/GenerateGenres.java" fork="true"
+                                      resultproperty="genres.result" errorproperty="genres.error">
+                                    <classpath refid="maven.plugin.classpath"/>
+                                    <jvmarg value="-Dslf4j.internal.verbosity=ERROR"/>
+                                    <arg file="${project.basedir}/catalog/genres.json"/>
+                                    <arg file="${project.basedir}/catalog/genres.schema.json"/>
+                                    <arg file="${project.build.directory}/generated-sources/genres"/>
+                                </java>
+                                <fail message="${genres.error}">
+                                    <condition>
+                                        <not>
+                                            <equals arg1="${genres.result}" arg2="0"/>
+                                        </not>
+                                    </condition>
+                                </fail>
+                            </target>
+                        </configuration>
+                    </execution>
+                    <execution>
+                        <id>fetch-icons</id>
+                        <phase>process-resources</phase>
+                        <goals>
+                            <goal>run</goal>
+                        </goals>
+                        <configuration>
+                            <!-- Writes the book icons and their index.json where Spring Boot serves static files -->
+                            <target xmlns:unless="ant:unless">
+                                <property name="icons.zip"
+                                          value="${project.build.directory}/icons/bootstrap-icons-${icons.version}.zip"/>
+                                <property name="icons.dir" value="${project.build.outputDirectory}/static/icons"/>
+
+                                <mkdir dir="${project.build.directory}/icons"/>
+                                <get src="https://github.com/twbs/icons/releases/download/v${icons.version}/bootstrap-icons-${icons.version}.zip"
+                                     dest="${icons.zip}" skipexisting="true" retries="3"/>
+
+                                <checksum file="${icons.zip}" algorithm="SHA-256" property="icons.actual.sha256"/>
+                                <condition property="icons.verified">
+                                    <equals arg1="${icons.actual.sha256}" arg2="${icons.sha256}" casesensitive="false"/>
+                                </condition>
+                                <!-- Do not keep a bad archive, so that the next build downloads it again -->
+                                <delete file="${icons.zip}" unless:set="icons.verified"/>
+                                <fail unless="icons.verified"
+                                      message="Wrong SHA-256 for the icons archive: expected ${icons.sha256} but was ${icons.actual.sha256}"/>
+
+                                <delete dir="${icons.dir}"/>
+                                <mkdir dir="${icons.dir}"/>
+                                <unzip src="${icons.zip}" dest="${icons.dir}">
+                                    <patternset>
+                                        <include name="**/book*.svg"/>
+                                    </patternset>
+                                    <flattenmapper/>
+                                </unzip>
+
+                                <pathconvert property="icons.names" pathsep="&quot;,&quot;">
+                                    <sort>
+                                        <fileset dir="${icons.dir}" includes="*.svg"/>
+                                        <name/>
+                                    </sort>
+                                    <flattenmapper/>
+                                </pathconvert>
+                                <echo file="${icons.dir}/index.json" encoding="UTF-8">["${icons.names}"]</echo>
+                            </target>
+                        </configuration>
+                    </execution>
+                </executions>
+            </plugin>
+            <plugin>
+                <groupId>org.codehaus.mojo</groupId>
+                <artifactId>build-helper-maven-plugin</artifactId>
+                <executions>
+                    <execution>
+                        <id>add-generated-genres</id>
+                        <phase>generate-sources</phase>
+                        <goals>
+                            <goal>add-source</goal>
+                        </goals>
+                        <configuration>
+                            <sources>
+                                <source>${project.build.directory}/generated-sources/genres</source>
+                            </sources>
+                        </configuration>
+                    </execution>
+                </executions>
+            </plugin>
+            <plugin>
+                <groupId>org.apache.maven.plugins</groupId>
+                <artifactId>maven-compiler-plugin</artifactId>
+                <configuration>
+                    <annotationProcessorPaths>
+                        <path>
+                            <groupId>org.mapstruct</groupId>
+                            <artifactId>mapstruct-processor</artifactId>
+                            <version>${mapstruct.version}</version>
+                        </path>
+                    </annotationProcessorPaths>
+                </configuration>
+            </plugin>
+            <plugin>
+                <groupId>org.springframework.boot</groupId>
+                <artifactId>spring-boot-maven-plugin</artifactId>
+            </plugin>
+        </plugins>
+    </build>
+</project>
