@@ -88,6 +88,9 @@ Shared runners vary in speed: compare tokens with confidence, times with caution
 (`jeka-src/report`), without dependency. Everything in it is computed from `results`, except the optional `note.txt` of a campaign, shown with
 the method. Run it again after each campaign.
 
+The *web closed* and *web open* series are shown apart, never mixed. The page shows only the series that the campaigns have. A series is left
+out, with a warning, as long as one of the three tools has no finished run in it.
+
 ## How to read the measures
 
 - **Tokens** are those reported by Claude Code. Cache reads dominate the total and are billed much less than the others:
