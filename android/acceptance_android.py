@@ -223,7 +223,8 @@ def run(ui, apk, step, previous=None, patience=10):
         return shows("Bread", "apples", "Milk")
 
     def empties():
-        return "the field keeps the text" if "Bread" in app.field().text else None
+        shown = [n for n in ui.screen() if n.text.strip() == "Bread"]  # the note, and the field if it keeps it
+        return "the field keeps the text" if len(shown) > 1 else None
 
     def ignores_blank():
         app.add("   ")
@@ -290,13 +291,16 @@ def run(ui, apk, step, previous=None, patience=10):
 
     if step >= 4:
         def draft():
-            text = app.until(lambda s: next((n.text for n in s if n.desc == "New note" and "Eggs" in n.text), None))
-            return None if text else "the text is lost"
+            # Anywhere on screen: the text and the description of a field may be on two nodes. No note has this name.
+            if app.until(lambda s: any("Eggs" in n.text for n in s)):
+                return None
+            return f"the text is lost; on screen: {[tuple(n[:3]) for n in ui.screen() if n.text or n.desc]}"
 
         def rotates():
             app.write("Eggs")
-            if draft():
-                return "the text is not typed"
+            wrong = draft()
+            if wrong:
+                return "before the rotation: " + wrong
             ui.rotate(True)
             try:
                 return draft()
@@ -304,7 +308,7 @@ def run(ui, apk, step, previous=None, patience=10):
                 ui.rotate(False)
 
         def reclaims():
-            if "Eggs" not in app.field().text:
+            if draft():
                 app.write("Eggs")
             ui.reclaim()
             ui.launch()
