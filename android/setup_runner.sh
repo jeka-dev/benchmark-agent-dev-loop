@@ -6,3 +6,6 @@ sudo udevadm control --reload-rules
 sudo udevadm trigger --name-match=kvm
 sudo chmod 666 /dev/kvm
 (yes || true) | "$ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager" --install platform-tools emulator "system-images;android-34;default;x86_64" > /dev/null
+# Room for the images and the emulators
+sudo rm -rf /usr/share/dotnet /opt/ghc /usr/local/.ghcup "$ANDROID_HOME/ndk"
+df -h /

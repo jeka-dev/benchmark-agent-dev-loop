@@ -34,6 +34,10 @@ class Device:
         tools = self.home / "cmdline-tools/latest/bin/avdmanager"
         subprocess.run([tools, "create", "avd", "--force", "-n", avd, "-k", IMAGE, "-d", "pixel_6"], input="no\n", text=True,
                        check=True, capture_output=True)
+        # The default one is larger than what is left on a GitHub runner
+        config = pathlib.Path(os.environ.get("ANDROID_AVD_HOME") or pathlib.Path.home() / ".android/avd", avd + ".avd", "config.ini")
+        lines = [x for x in config.read_text(encoding="utf-8").splitlines() if not re.match(r"disk\.dataPartition\.size|hw\.keyboard\s*=", x)]
+        config.write_text("\n".join([*lines, "disk.dataPartition.size=2G", "hw.keyboard=yes"]) + "\n", encoding="utf-8")
         self.out = open(self.log, "w", encoding="utf-8")
         # With a hardware keyboard, the one on screen doesn't cover the application
         self.process = subprocess.Popen(
@@ -43,7 +47,8 @@ class Device:
         try:
             for _ in range(150):
                 if self.process.poll() is not None:
-                    raise RuntimeError("the emulator of the acceptance test stopped")
+                    raise RuntimeError("the emulator of the acceptance test stopped:\n" +
+                                       pathlib.Path(self.log).read_text(encoding="utf-8", errors="replace")[-3000:])
                 if self.adb("shell", "getprop", "sys.boot_completed", check=False).strip() == "1":
                     break
                 time.sleep(2)

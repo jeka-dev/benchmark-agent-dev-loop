@@ -3,6 +3,9 @@ androidx.activity:activity-compose:1.11.0
 androidx.compose.material3:material3:1.4.0
 androidx.room:room-runtime:2.8.5
 androidx.datastore:datastore-preferences:1.1.7
+# Works around JeKa 0.12.4: it resolves both the Android module and the JVM one of datastore-core, and D8 fails on
+# the classes they both hold. The agent isn't told about it.
+!!androidx.datastore:datastore-core-jvm
 
 [test]
 junit:junit:4.13.2
