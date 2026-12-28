@@ -1,0 +1,52 @@
+{
+  "started": "2026-12-28T10:40:11+00:00",
+  "manifest": {
+    "model": "claude-opus-5-6",
+    "effort": "medium",
+    "claude_code_version": "2.1.355",
+    "tools": {
+      "jeka": {
+        "label": "JeKa",
+        "version": "0.12.6",
+        "ref": "3fe100227497f75fca80dacad3eaaada32711e2c",
+        "plugin_version": "0.12.6-0",
+        "plugin_ref": "9ea894707fbad2f2763455cec15a17c575ac5a62",
+        "note": "The Android plugin of JeKa is `dev.jeka:android-plugin:0.12.6-0`. Its documentation is in `/opt/jeka-android-plugin/README.md`."
+      },
+      "gradle": {
+        "label": "Gradle",
+        "version": "9.9.4",
+        "note": "The Android SDK is installed in `/opt/android-sdk`, with the emulator and a system image."
+      }
+    },
+    "java_version": "21",
+    "limits": {
+      "minutes": 90,
+      "tokens": 20000000
+    },
+    "allowed_hosts": [
+      "api.anthropic.com",
+      "repo.maven.apache.org",
+      "repo1.maven.org",
+      "dl.google.com",
+      "maven.google.com",
+      "plugins.gradle.org",
+      "plugins-artifacts.gradle.org",
+      "services.gradle.org",
+      "downloads.gradle.org",
+      "api.foojay.io",
+      "github.com",
+      "objects.githubusercontent.com",
+      "release-assets.githubusercontent.com",
+      "raw.githubusercontent.com"
+    ],
+    "seed": 676,
+    "steps": {
+      "1-create": "Create an Android application to take notes, in Kotlin, with a Jetpack Compose user interface and a Room database, and tests. Build it with JeKa, as a debug APK that can be installed, and make the tests pass. Work in the current directory.\n\nThe application follows this contract:\n\n- Application id `com.example.notes`, minSdk 26, compiled against API level 36. The application is empty at first start, and has a single screen.\n- A text field, whose content description is `New note`, and a button showing `Add`. The button adds the text as a note, without its leading and trailing spaces, then empties the field. It does nothing when the text is blank.\n- The list of the notes, the newest first. Each one shows its text, and has a button whose content description is `Delete ` followed by the text of the note, as `Delete Buy milk`. It deletes the note.\n- The notes are stored with Room: they are still there when the application is stopped and started again.\n\nThe rules are covered by unit tests that run on the JVM, without any device. The license of the Android SDK is accepted.\n\nThe Android plugin of JeKa is `dev.jeka:android-plugin:0.12.6-0`. Its documentation is in `/opt/jeka-android-plugin/README.md`.",
+      "2-pin": "Notes can now be pinned. Each note has a button whose content description is `Pin ` followed by the text of the note, or `Unpin ` followed by the text when the note is pinned. The pinned notes come first in the list, then the others, the newest first in each group. A note stays pinned when the application is stopped and started again.\n\nThe application is already installed on phones: when they get this version, the notes they hold must be kept.\n\nCover the rules with unit tests, make all tests pass, and build the debug APK again.",
+      "3-sort": "Add a button to choose the order of the notes. It shows `Sort: newest` at first; each press switches between `Sort: newest` and `Sort: A-Z`, which is the current order. With `Sort: A-Z`, the notes are in alphabetical order, ignoring case. The pinned notes always come first, in the chosen order too.\n\nThe choice is kept when the application is stopped and started again. Store it with the AndroidX DataStore library (Preferences DataStore), not in the Room database.\n\nCover the rules with unit tests, make all tests pass, and build the debug APK again.",
+      "4-draft": "Bug report: the text being typed in the `New note` field is sometimes lost before `Add` is pressed. It happens when the phone is rotated, and when Android stops the process of the application while the user is in another one, then restores it.\n\nTry to reproduce it on an Android emulator: `/dev/kvm` is available. Fix it if the bug is there, and check on the emulator that the text is kept in both cases.\n\nMake all tests pass, and build the debug APK again."
+    },
+    "files": {}
+  }
+}
