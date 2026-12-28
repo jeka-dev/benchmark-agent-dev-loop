@@ -30,14 +30,20 @@ the previous one, and checks that the notes are still there. `tests/test_android
 
 - **What is installed**: with Gradle, the JDK, the Android SDK, the emulator and a system image, as on the machine of an Android
   developer. With JeKa, nothing: it downloads them, which counts in its time. Download time is reported apart.
-- **What the first prompt tells**: with JeKa, the coordinate of the plugin and where its documentation is, since it is not released
-  and no model knows it. With Gradle, where the SDK is. The rest is the same.
-- **JeKa was fixed twice thanks to this benchmark**, and Gradle got no such feedback. Before the pilot: it failed on DataStore, the
-  library of the third step, as it took both the Android and the JVM module of `datastore-core`
-  ([jeka#742](https://github.com/jeka-dev/jeka/pull/742)). After the pilot: a Kotlin compilation error printed the whole classpath
-  ([jeka#743](https://github.com/jeka-dev/jeka/pull/743)). JeKa is built from a commit that holds both, named `0.12.6` in the images,
-  though this version is not released. The pilot ran without the second one: don't mix it with later campaigns.
+- **What the first prompt tells**: with JeKa, the coordinate of the plugin and the command that prints its guide, since it is not
+  released and no model knows it. With Gradle, where the SDK is. The rest is the same.
+- **JeKa was improved thanks to this benchmark, and Gradle got no such feedback.** JeKa and its plugin are built from commits
+  named `0.12.6` and `0.12.6-1` in the images, though these versions are not released. A campaign measures the version of its
+  time: don't mix them.
+  - Before the pilot: DataStore 1.1.7 failed in D8 ([jeka#742](https://github.com/jeka-dev/jeka/pull/742)).
+  - After the pilot: short Kotlin errors ([jeka#743](https://github.com/jeka-dev/jeka/pull/743)).
+  - After `android-opus-5.6-medium`: DataStore 1.2.1 failed too, for 3 agents out of 5, and less noise in the output
+    ([jeka#746](https://github.com/jeka-dev/jeka/pull/746)); `jeka android: guide`, one page that replaces the README the agents
+    read ([android-plugin#50](https://github.com/jeka-dev/android-plugin/pull/50)). The example of this guide is an app with Compose
+    and Room, as the one of the first step: a usual pair, but it does help here. It doesn't name DataStore.
 - **Device commands** (`jeka android: run`, `adb`, `emulator`...) are not counted as builds, with either tool.
+- **Outages are not counted**: when a step fails while a repository refused the downloads of the machine (HTTP 429), or when the
+  emulator of the acceptance test fails twice, the run is dropped, listed in the report with its reason, and has to be run again.
 - Android Studio is not measured: its agent runs in the IDE, and can't be compared in the same conditions.
 - Shared runners vary in speed: compare tokens with confidence, times with caution.
 

@@ -134,6 +134,20 @@ def text_of(content):
     return "".join(b.get("text", "") for b in content or [] if isinstance(b, dict))
 
 
+# A repository refusing the downloads of this machine, as told by curl, Gradle, Maven or JeKa
+THROTTLED = re.compile(r"(?i)(status code|status|HTTP|HTTP/[\d.]+|error:?|central)\W{0,3}429\b|\b429\W{0,3}too many requests")
+
+
+def throttled(events):
+    """Why the downloads of the agent were refused, or None. Only meaningful for a step that failed."""
+    for e in events:
+        content = e["message"].get("content") if e.get("type") == "user" else None
+        for b in content if isinstance(content, list) else []:
+            if b.get("type") == "tool_result" and THROTTLED.search(text_of(b.get("content"))):
+                return "a repository refused the downloads of this machine (HTTP 429)"
+    return None
+
+
 def analyse(events, previous=None):
     """Metrics of one step, from the stream-json events of Claude Code, each stamped on arrival with `_t` (seconds).
 
@@ -361,6 +375,11 @@ def run_agent(cfg, tool, series, out):
                 tests = rerun_tests(agent, tool, d)
             clean(app, tool)
             ok = acc["accepted"] and tests["tests"] > 0 and not tests["failures"] and not stopped
+            outage = None if ok else acc.get("infrastructure") or throttled(events)
+            if outage:  # says nothing about the tool: no more tokens are spent, and the run is not counted
+                print(f"{step}: {outage} ", end="", flush=True)
+                not_counted(out, step, outage)
+                return None
             steps.append({"step": step, "success": ok, "seconds": round(seconds, 1), "stopped_by_limit": stopped,
                           "tests": tests, "acceptance": acc, **m})
             print(f"{step} {'ok' if ok else 'FAILED'} ({m['tokens']['total']:,} tokens, {seconds:.0f} s) ", end="", flush=True)
@@ -716,6 +735,27 @@ def print_plan(cfg, args):
                       if not (camp / s / t / f"run-{n}" / "result.json").exists()]))
 
 
+def check_repository(url="https://repo.maven.apache.org/maven2/junit/junit/4.13.2/junit-4.13.2.pom", minutes=15):
+    """Waits for Maven Central to serve this machine, before spending tokens: shared runners may be refused (HTTP 429)."""
+    end = time.time() + minutes * 60
+    while True:
+        try:
+            with urllib.request.urlopen(url, timeout=20):
+                return
+        except OSError as e:  # HTTPError included
+            if time.time() > end:
+                sys.exit(f"Maven Central doesn't serve this machine: {e}. Nothing was run: try again later, or elsewhere.")
+            time.sleep(60)
+
+
+def not_counted(out, step, reason):
+    """Tells in the report that a run was dropped, and why: dropping failures silently would flatter a tool."""
+    entry = {"tool": out.parent.name, "run": out.name, "step": step, "reason": reason,
+             "date": datetime.datetime.now().astimezone().isoformat(timespec="seconds")}
+    name = f"not-counted-{out.name}-{uuid.uuid4().hex[:6]}.json"
+    (out.parent / name).write_text(json.dumps(entry, indent=2), encoding="utf-8")
+
+
 def run(cfg, args):
     if not any(os.environ.get(s) for s in SECRETS):
         sys.exit("Set ANTHROPIC_API_KEY or CLAUDE_CODE_OAUTH_TOKEN (from `claude setup-token`).")
@@ -740,13 +780,14 @@ def run(cfg, args):
         shutil.rmtree(out, ignore_errors=True)
         out.mkdir(parents=True)
         print(f"[{i}/{len(todo)}] {series} {tool} run {n} ... ", end="", flush=True)
+        check_repository()
         steps = run_agent(cfg, tool, series, out)
         if steps is None:
             # API or sign-in failure: says nothing about the tool. Not recorded, so a restart runs it again.
             api_errors += 1
-            print(f"agent error, not recorded (see {out})")
+            print(f"agent error or outage, not recorded (see {out})")
             if api_errors == 2:
-                sys.exit("Two agent errors: stopping. Fix the cause and run the same command again.")
+                sys.exit("Two agent errors or outages: stopping. Fix the cause and run the same command again.")
             continue
         res = {"tool": tool, "series": series, "run": n,
                "date": datetime.datetime.now().astimezone().isoformat(timespec="seconds"), **total(steps), "steps": steps}
@@ -825,6 +866,10 @@ def report(cfg, args):
         sub = {t: [r for r in rows if r["series"] == s and r["tool"] == t] for t in tools}
         if not any(sub.values()):
             continue
+        # Dropped when they ran, or found afterward by reading them
+        dropped = [json.loads(p.read_text(encoding="utf-8")) for p in sorted((camp / s).glob("*/not-counted-*.json"))]
+        dropped += [{"tool": t, "run": f"run-{r['run']}", **r["infrastructure"]} for t in tools for r in sub[t] if r.get("infrastructure")]
+        sub = {t: [r for r in sub[t] if not r.get("infrastructure")] for t in tools}
         good = {t: [r for r in sub[t] if r["success"] and not r["other_version"]] for t in tools}
         md += ["", f"## Web {s}", "", "| | " + " | ".join(m["tools"][t]["label"] for t in tools) + " |",
                "|---|" + "---:|" * len(tools),
@@ -856,6 +901,9 @@ def report(cfg, args):
         if moved:
             md += ["", "Runs left out of the figures above: the agent switched its project to another version of the tool:", ""]
             md += [f"- {r['tool']} run {r['run']}: {r['other_version']}" for r in moved]
+        if dropped:
+            md += ["", "Runs not counted, neither as successes nor as failures: an outage outside the tool made them fail:", ""]
+            md += [f"- {d['tool']} {d['run']}, step {d['step']}: {d['reason']}" for d in dropped]
         failed = [r for t in tools for r in sub[t] if not r["success"]]
         if failed:
             md += ["", "Failed runs:", ""]
@@ -873,10 +921,10 @@ def report(cfg, args):
     (camp / "report.md").write_text("\n".join(md) + "\n", encoding="utf-8")
     with open(camp / "runs.csv", "w", newline="", encoding="utf-8") as f:
         w = csv.writer(f)
-        w.writerow(["series", "tool", "run", "date", "success", "stopped_by_limit", "other_version", *[x[0] for x in METRICS]])
+        w.writerow(["series", "tool", "run", "date", "success", "stopped_by_limit", "other_version", "infrastructure", *[x[0] for x in METRICS]])
         for r in rows:
             w.writerow([r["series"], r["tool"], r["run"], r["date"], r["success"], r["stopped_by_limit"] or "",
-                        r["other_version"] or "", *[get(r) for _, get, _ in METRICS]])
+                        r["other_version"] or "", (r.get("infrastructure") or {}).get("reason", ""), *[get(r) for _, get, _ in METRICS]])
     print(f"{len(rows)} runs: {camp / 'report.md'}")
 
 

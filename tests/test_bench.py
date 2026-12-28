@@ -223,5 +223,19 @@ class Gateway(unittest.TestCase):
         self.assertEqual({"ok.test"}, {h for _, h in gw["traffic"]})
 
 
+
+class Outages(unittest.TestCase):
+    @staticmethod
+    def events(text):
+        return [{"type": "user", "message": {"content": [{"type": "tool_result", "content": text}]}}]
+
+    def test_throttled(self):
+        for text in ("Received status code 429 from server: Too Many Requests", "HTTP/1.1 429 Too Many Requests", "central 429",
+                     "curl: (22) The requested URL returned error: 429"):
+            self.assertTrue(bench.throttled(self.events(text)), text)
+        for text in ("429 tests passed", "NotesTest.kt:429: error: unresolved reference", "BUILD FAILED in 429s", "HTTP 404"):
+            self.assertIsNone(bench.throttled(self.events(text)), text)
+
+
 if __name__ == "__main__":
     unittest.main()
