@@ -3,7 +3,7 @@
 What does it cost an AI agent, in tokens and in time, to create an Android application and make it evolve, with JeKa and its
 [Android plugin](https://github.com/jeka-dev/android-plugin), and with Gradle and the Android Gradle plugin?
 
-**Status: no result yet.** The real builds have not been run: start with the *Android check* workflow.
+**Status: no published result yet.** The *Android check* workflow passes with both tools.
 
 Same harness and same protocol as the [main benchmark](../README.md): naive agent, one session, same prompts, empty caches,
 closed network, external acceptance test. What differs is below.
@@ -32,6 +32,10 @@ the previous one, and checks that the notes are still there. `tests/test_android
   developer. With JeKa, nothing: it downloads them, which counts in its time. Download time is reported apart.
 - **What the first prompt tells**: with JeKa, the coordinate of the plugin and where its documentation is, since it is not released
   and no model knows it. With Gradle, where the SDK is. The rest is the same.
+- **JeKa was fixed before the first run**: it failed on DataStore, the library of the third step, as it took both the Android and
+  the JVM module of `datastore-core` ([jeka#742](https://github.com/jeka-dev/jeka/pull/742)). The reference application of this
+  benchmark found it. JeKa is built from the commit of this fix, named `0.12.6` in the images, though this version is not released.
+  Gradle got no such feedback.
 - **Device commands** (`jeka android: run`, `adb`, `emulator`...) are not counted as builds, with either tool.
 - Android Studio is not measured: its agent runs in the IDE, and can't be compared in the same conditions.
 - Shared runners vary in speed: compare tokens with confidence, times with caution.

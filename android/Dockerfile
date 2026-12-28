@@ -15,32 +15,41 @@ RUN mkdir /work && chown node:node /work
 USER node
 WORKDIR /work
 
-# JeKa downloads the JDK and the Android SDK by itself: none is installed.
-FROM base AS jeka-only
-ARG TOOL_VERSION
-USER root
-RUN curl -fsSL -o /tmp/jeka.zip https://github.com/jeka-dev/jeka/releases/download/${TOOL_VERSION}/distrib.zip \
- && mkdir /opt/jeka && unzip -q /tmp/jeka.zip -d /opt/jeka && rm /tmp/jeka.zip && chmod +x /opt/jeka/bin/jeka
-ENV PATH=/opt/jeka/bin:$PATH
-USER node
+FROM base AS with-jdk
+COPY --from=jdk /opt/java/openjdk /opt/java/openjdk
+ENV JAVA_HOME=/opt/java/openjdk PATH=/opt/java/openjdk/bin:$PATH
 
-# The Android plugin is not released: built from a commit, as the version PLUGIN_VERSION
-FROM jeka-only AS plugin-build
+# JeKa and its Android plugin, built from a commit as the versions TOOL_VERSION and PLUGIN_VERSION: neither is released
+FROM with-jdk AS jeka-build
+ARG TOOL_VERSION
+ARG JEKA_REF
+USER root
+ENV JEKA_USER_HOME=/tmp/jeka-home JEKA_JDK_HOME=/opt/java/openjdk
+RUN apt-get update && apt-get install -y --no-install-recommends zip
+RUN git init -q /src/jeka && cd /src/jeka && git remote add origin https://github.com/jeka-dev/jeka \
+ && git fetch -q --depth 1 origin ${JEKA_REF} && git checkout -q FETCH_HEAD && git tag ${TOOL_VERSION} \
+ && bash bootstrap.sh project: pack maven: publishLocal \
+ && test -s core/jeka-output/distrib/doc/llms-full.txt
 ARG PLUGIN_VERSION
 ARG PLUGIN_REF
-COPY --from=jdk /opt/java/openjdk /opt/java/openjdk
-USER root
-ENV JAVA_HOME=/opt/java/openjdk JEKA_JDK_HOME=/opt/java/openjdk JEKA_USER_HOME=/tmp/jeka-home
-RUN git init -q /src && cd /src && git remote add origin https://github.com/jeka-dev/android-plugin \
+RUN git init -q /src/plugin && cd /src/plugin && git remote add origin https://github.com/jeka-dev/android-plugin \
  && git fetch -q --depth 1 origin ${PLUGIN_REF} && git checkout -q FETCH_HEAD && git tag ${PLUGIN_VERSION} \
- && jeka -Djeka.version=. jekasrc: pack maven: publishLocal \
+ && /src/jeka/core/jeka-output/distrib/bin/jeka -Djeka.version=. jekasrc: pack maven: publishLocal \
  && test -n "$(find /tmp/jeka-home/maven-publish-dir -name "android-plugin-${PLUGIN_VERSION}.jar")"
 
-FROM jeka-only AS jeka
-COPY --from=plugin-build --chown=node:node /tmp/jeka-home/maven-publish-dir /home/node/.jeka/maven-publish-dir
-COPY --from=plugin-build /src/README.md /opt/jeka-android-plugin/README.md
+# As released versions: the plugins are found, and 'jeka.version' can name this one. JeKa downloads the JDK and the Android
+# SDK by itself: none is installed.
+FROM base AS jeka
+ARG TOOL_VERSION
+COPY --from=jeka-build /src/jeka/core/jeka-output/distrib /opt/jeka
+COPY --from=jeka-build /src/plugin/README.md /opt/jeka-android-plugin/README.md
+COPY --from=jeka-build --chown=node:node /tmp/jeka-home/maven-publish-dir /home/node/.jeka/maven-publish-dir
+COPY --from=jeka-build --chown=node:node /src/jeka/core/jeka-output/distrib /home/node/.jeka/cache/distributions/${TOOL_VERSION}
 USER root
-RUN chown node:node /home/node/.jeka
+# Else the scaffold writes the last version released on Maven Central in jeka.properties
+RUN echo "@project.scaffold.jekaVersion=${TOOL_VERSION}" > /home/node/.jeka/global.properties \
+ && chown node:node /home/node/.jeka /home/node/.jeka/global.properties /home/node/.jeka/cache /home/node/.jeka/cache/distributions
+ENV PATH=/opt/jeka/bin:$PATH
 USER node
 
 # As the machine of an Android developer: JDK, SDK, emulator and system image installed, the same image as the default of JeKa.

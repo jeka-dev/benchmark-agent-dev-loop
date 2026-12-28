@@ -85,7 +85,8 @@ def build(cfg, tools):
     for target in [*tools, "gateway"]:
         tool = cfg["tools"].get(target, {})
         values = {"JAVA_VERSION": cfg["java_version"], "CLAUDE_CODE_VERSION": cfg["claude_code_version"],
-                  "TOOL_VERSION": tool.get("version"), "PLUGIN_VERSION": tool.get("plugin_version"), "PLUGIN_REF": tool.get("plugin_ref")}
+                  "TOOL_VERSION": tool.get("version"), "PLUGIN_VERSION": tool.get("plugin_version"), "PLUGIN_REF": tool.get("plugin_ref"),
+                  "JEKA_REF": tool.get("ref")}
         args = [a for k, v in values.items() if v for a in ("--build-arg", f"{k}={v}")]
         print(f"== image {target}", flush=True)
         subprocess.run(["docker", "build", "--target", target, "-t", bench.image(target), *args, "-f", str(HERE / "Dockerfile"),
