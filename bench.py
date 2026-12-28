@@ -41,7 +41,10 @@ import acceptance  # noqa: E402
 SECRETS = ("ANTHROPIC_API_KEY", "CLAUDE_CODE_OAUTH_TOKEN")
 SERIES = ("closed", "open")
 API_HOST = "api.anthropic.com"
-STEPS = [p.stem for p in sorted((ROOT / "scenario").glob("[0-9]-*.md"))]
+SCENARIO = ROOT / "scenario"  # this one, RESULTS, STEPS, PREFIX and RUN_OPTIONS are replaced by android/bench_android.py
+RESULTS = ROOT / "results"
+RUN_OPTIONS = []  # of `docker run`, for the agent's container
+STEPS = [p.stem for p in sorted(SCENARIO.glob("[0-9]-*.md"))]
 # Of the measured tool only: with Maven, "build" may hold sources of the agent.
 BUILD_OUTPUT = {"jeka": ("jeka-output",), "maven": ("target",), "gradle": ("build",)}
 NOT_SOURCES = {".git", ".gradle", ".jeka-work"}
@@ -236,7 +239,7 @@ def claude_command(cfg, series, prompt, session, first):
 
 
 def prompt_for(cfg, tool, step):
-    text = (ROOT / f"scenario/{step}.md").read_text(encoding="utf-8").strip() \
+    text = (SCENARIO / f"{step}.md").read_text(encoding="utf-8").strip() \
         .replace("{tool}", cfg["tools"][tool]["label"])
     note = cfg["tools"][tool].get("note")
     return f"{text}\n\n{note}" if note and step == STEPS[0] else text
@@ -333,11 +336,11 @@ def run_agent(cfg, tool, series, out):
         ip = start_gateway(cfg, gw, net, series == "closed")
         hosts = [a for h in cfg["allowed_hosts"] for a in ("--add-host", f"{h}:{ip}")]
         env = [a for s in SECRETS if os.environ.get(s) for a in ("-e", s)]
-        docker("run", "-d", "--init", "--name", agent, "--network", net, *hosts, *env, image(tool), "sleep", "infinity")
+        docker("run", "-d", "--init", "--name", agent, "--network", net, *RUN_OPTIONS, *hosts, *env, image(tool), "sleep", "infinity")
         for n, step in enumerate(STEPS, 1):
             d = out / step
             d.mkdir()
-            supply(agent, "/work", ROOT / "scenario/files" / step)
+            supply(agent, "/work", SCENARIO / "files" / step)
             start = time.time()
             events, seconds, stopped = run_step(
                 cfg, ["docker", "exec", agent, *claude_command(cfg, series, prompt_for(cfg, tool, step), session, n == 1)],
@@ -689,8 +692,8 @@ def clean(app, tool):
 def manifest(cfg):
     keys = ("model", "effort", "claude_code_version", "tools", "java_version", "limits", "allowed_hosts", "seed")
     return {**{k: cfg[k] for k in keys}, "steps": {s: prompt_for(cfg, next(iter(cfg["tools"])), s) for s in STEPS},
-            "files": {str(p.relative_to(ROOT / "scenario/files")): hashlib.sha256(p.read_bytes()).hexdigest()
-                      for p in sorted((ROOT / "scenario/files").rglob("*")) if p.is_file()}}
+            "files": {str(p.relative_to(SCENARIO / "files")): hashlib.sha256(p.read_bytes()).hexdigest()
+                      for p in sorted((SCENARIO / "files").rglob("*")) if p.is_file()}}
 
 
 def plan(cfg, runs, series, tools):
@@ -706,7 +709,7 @@ def plan(cfg, runs, series, tools):
 
 def print_plan(cfg, args):
     """JSON matrix of the runs that are missing in the campaign, for GitHub Actions."""
-    camp = ROOT / "results" / args.campaign
+    camp = RESULTS / args.campaign
     todo = plan(cfg, args.runs or cfg["runs"], args.series, args.tools or list(cfg["tools"]))
     print(json.dumps([{"series": s, "tool": t, "number": n} for s, t, n in todo
                       if not (camp / s / t / f"run-{n}" / "result.json").exists()]))
@@ -715,7 +718,7 @@ def print_plan(cfg, args):
 def run(cfg, args):
     if not any(os.environ.get(s) for s in SECRETS):
         sys.exit("Set ANTHROPIC_API_KEY or CLAUDE_CODE_OAUTH_TOKEN (from `claude setup-token`).")
-    camp = ROOT / "results" / args.campaign
+    camp = RESULTS / args.campaign
     camp.mkdir(parents=True, exist_ok=True)
     mf = camp / "campaign.json"
     current = json.loads(json.dumps(manifest(cfg)))
@@ -800,7 +803,7 @@ def other_version(run_dir, tool):
 
 
 def report(cfg, args):
-    camp = ROOT / "results" / args.campaign
+    camp = RESULTS / args.campaign
     info = json.loads((camp / "campaign.json").read_text(encoding="utf-8"))
     m = info["manifest"]
     rows = [json.loads(p.read_text(encoding="utf-8")) for p in sorted(camp.glob("*/*/run-*/result.json"))]
@@ -940,7 +943,7 @@ def time_builds(cfg, tool, app, repeat):
 
 def build_times(cfg, args):
     """Builds again the projects of a campaign, before the custom build steps and at the end. No agent."""
-    camp = ROOT / "results" / args.campaign
+    camp = RESULTS / args.campaign
     rows = []
     for f in sorted(camp.glob("*/*/run-*/result.json")):
         r = json.loads(f.read_text(encoding="utf-8"))
