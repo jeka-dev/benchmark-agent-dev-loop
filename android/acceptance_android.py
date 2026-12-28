@@ -223,7 +223,7 @@ def run(ui, apk, step, previous=None, patience=10):
         return shows("Bread", "apples", "Milk")
 
     def empties():
-        shown = [n for n in ui.screen() if n.text.strip() == "Bread"]  # the note, and the field if it keeps it
+        shown = [n for n in ui.screen() if "Bread" in n.text]  # the note, and the field if it keeps it
         return "the field keeps the text" if len(shown) > 1 else None
 
     def ignores_blank():
