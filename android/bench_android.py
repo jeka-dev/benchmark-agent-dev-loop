@@ -35,7 +35,7 @@ def classify(command):
     """As bench.classify, with 'device' for what only drives a device."""
     kind = classify_command(command)
     if kind == "build":
-        builds = [w for seg in bench.SEGMENT.split(command) for w in [seg.split()] if classify_command(seg) == "build"]
+        builds = [seg.strip(" \t(){}").split() for seg in bench.SEGMENT.split(command) if classify_command(seg) == "build"]
         if all(only_device(words) for words in builds):
             return "device"
     elif kind == "other" and re.search(r"(^|[\s/;&|(])(adb|emulator|avdmanager)\s", command):
@@ -44,10 +44,10 @@ def classify(command):
 
 
 def only_device(words):
-    names = [os.path.basename(w) for w in words]
+    names = [os.path.basename(w.strip("(){}")) for w in words]
     if "jeka" not in names:
         return False
-    args = [w for w in words[names.index("jeka") + 1:] if not w.startswith("-") and "=" not in w and not re.search(r"[<>]", w)]
+    args = [w for w in (x.strip("(){}") for x in words[names.index("jeka") + 1:]) if not w.startswith("-") and "=" not in w and not re.search(r"[<>]", w)]
     return args[:1] == ["android:"] and all(a in DEVICE_COMMANDS for a in args[1:] if a != "android:") and len(args) > 1
 
 

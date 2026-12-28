@@ -127,6 +127,8 @@ class Classify(unittest.TestCase):
             "jeka android: input text=hello && jeka android: uiDump": "device",
             "jeka android: input tap=5,6; jeka project: pack": "build",
             "jeka android: lint": "build",
+            "cd emu && (time timeout 300 jeka android: emulator) 2>&1 | tail -6": "device",
+            "(time jeka project: test pack --clean) > b.log 2>&1": "build",
             "jeka android: --doc": "help",
             "./gradlew assembleDebug && adb install app.apk": "build",
             "adb shell input tap 5 6": "device",

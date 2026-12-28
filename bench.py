@@ -99,6 +99,7 @@ def classify(command):
     """'build', 'help' (documentation of a build tool), 'web' or 'other', from a shell command."""
     kinds = set()
     for seg in SEGMENT.split(command):
+        seg = seg.strip(" \t(){}")  # "(time mvn package)"
         try:
             words = shlex.split(seg, comments=True)
         except ValueError:

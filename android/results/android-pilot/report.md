@@ -21,14 +21,14 @@ Median (min – max) over the **successful** runs. A run succeeds when, after ev
 | Output tokens, thinking included | 50,567 (50,567 – 50,567) | 54,158 (54,158 – 54,158) |
 | Thinking tokens | 11,348 (11,348 – 11,348) | 9,874 (9,874 – 9,874) |
 | Time, end to end (s) | 1,666 (1,666 – 1,666) | 1,388 (1,388 – 1,388) |
-| of which build commands (s) | 100 (100 – 100) | 759 (759 – 759) |
+| of which build commands (s) | 635 (635 – 635) | 759 (759 – 759) |
 | of which downloading (s) | 220 (220 – 220) | 61 (61 – 61) |
 | Cost at API prices (USD) | 2.67 (2.67 – 2.67) | 2.28 (2.28 – 2.28) |
 | Turns | 58 (58 – 58) | 45 (45 – 45) |
 | Tool calls | 49 (49 – 49) | 37 (37 – 37) |
-| Builds | 4 (4 – 4) | 15 (15 – 15) |
-| Failed builds | 1 (1 – 1) | 3 (3 – 3) |
-| Read from build output (tokens, estimate) | 8,465 (8,465 – 8,465) | 5,245 (5,245 – 5,245) |
+| Builds | 11 (11 – 11) | 15 (15 – 15) |
+| Failed builds | 3 (3 – 3) | 3 (3 – 3) |
+| Read from build output (tokens, estimate) | 11,135 (11,135 – 11,135) | 5,245 (5,245 – 5,245) |
 | Read from tool help (tokens, estimate) | 9,256 (9,256 – 9,256) | 1,329 (1,329 – 1,329) |
 | Read from the web (tokens, estimate) | 3,470 (3,470 – 3,470) | 0 (0 – 0) |
 
@@ -45,10 +45,10 @@ Each step alone:
 
 | Step | JeKa | Gradle |
 |---|---:|---:|
-| 1-create | $1.04, 932,503 tokens, 502 s, 4 builds, 1 failed | $1.12, 829,792 tokens, 618 s, 6 builds, 2 failed |
-| 2-pin | $0.52, 759,441 tokens, 277 s, 0 builds, 0 failed | $0.38, 407,592 tokens, 210 s, 3 builds, 0 failed |
-| 3-sort | $0.48, 576,737 tokens, 232 s, 0 builds, 0 failed | $0.46, 498,356 tokens, 272 s, 3 builds, 0 failed |
-| 4-draft | $0.62, 1,205,722 tokens, 654 s, 0 builds, 0 failed | $0.31, 562,088 tokens, 289 s, 3 builds, 1 failed |
+| 1-create | $1.04, 932,503 tokens, 502 s, 6 builds, 1 failed | $1.12, 829,792 tokens, 618 s, 6 builds, 2 failed |
+| 2-pin | $0.52, 759,441 tokens, 277 s, 3 builds, 2 failed | $0.38, 407,592 tokens, 210 s, 3 builds, 0 failed |
+| 3-sort | $0.48, 576,737 tokens, 232 s, 1 builds, 0 failed | $0.46, 498,356 tokens, 272 s, 3 builds, 0 failed |
+| 4-draft | $0.62, 1,205,722 tokens, 654 s, 1 builds, 0 failed | $0.31, 562,088 tokens, 289 s, 3 builds, 1 failed |
 
 Runs to check by hand: a shell command names an outside URL, on a host that builds need:
 
