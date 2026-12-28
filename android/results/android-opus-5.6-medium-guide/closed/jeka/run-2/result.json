@@ -1,0 +1,538 @@
+{
+  "tool": "jeka",
+  "series": "closed",
+  "run": 2,
+  "date": "2026-12-28T19:39:59+00:00",
+  "success": true,
+  "stopped_by_limit": null,
+  "tokens": {
+    "input": 50,
+    "cache_write": 61880,
+    "cache_read": 1039099,
+    "output": 36567,
+    "thinking": 6807,
+    "total": 1137596
+  },
+  "seconds": 951.9,
+  "build_seconds": 289.4,
+  "download_seconds": 90,
+  "download_mb": 1347.1,
+  "cost_usd": 1.4344,
+  "turns": 24,
+  "tool_calls": 19,
+  "builds": 6,
+  "failed_builds": 2,
+  "read_tokens_estimate": {
+    "build": 3517,
+    "device": 886,
+    "other": 1789,
+    "web": 3006
+  },
+  "web_commands": [
+    "cd /work\nP=com/example/notes\nmkdir -p src/main/kotlin/$P src/test/kotlin/$P src/main/res/{values,values-night,drawable,mipmap-anydpi}\nprintf '/jeka-output/\\n/.jeka-work/\\n' > .gitignore\ncat > jeka.properties <<'E'\njeka.version=0.12.6\njeka.java.version=21\njeka.classpath=dev.jeka:android-plugin:0.12.6",
+    "cd /work\ncat > /tmp/edit.py <<'E'\nimport re\nM='/work/src/main/kotlin/com/example/notes/'; T='/work/src/test/kotlin/com/example/notes/'\ndef ed(f,*rs):\n    s=open(f).read()\n    for a,b in rs:\n        assert s.count(a)==1,(f,a,s.count(a)); s=s.replace(a,b)\n    open(f,'w').write(s)\ned('/work/jeka.proper",
+    "cd /work\ncat > /tmp/conv.js <<'E'\nconst fs=require('fs');let s=fs.readFileSync('/tmp/edit.py','utf8');\nconst a=s.indexOf(\"M='/work\"), b=s.indexOf('def ed('), c=s.indexOf(\"ed('/work/jeka.properties'\"), d=s.indexOf('PIN=\"'), e=s.indexOf('# tests');\nconst body=s.slice(c,d)+s.slice(e+8);\nlet out='',i=0,",
+    "cd /work; cp jeka-output/com.example.notes.apk /tmp/notes-v2.apk; ls /tmp/*.sh /tmp/*.apk\n~/.jeka/cache/android/sdk/platform-tools/adb devices\ncurl -sm 20 https://dl.google.com/dl/android/maven2/androidx/datastore/datastore-preferences/maven-metadata.xml | grep -E '<version>' | tail -6\ncat src/main/"
+  ],
+  "steps": [
+    {
+      "step": "1-create",
+      "success": true,
+      "seconds": 201.3,
+      "stopped_by_limit": null,
+      "tests": {
+        "tests": 12,
+        "failures": 0,
+        "reports": 1
+      },
+      "acceptance": {
+        "apk": "jeka-output/com.example.notes.apk",
+        "apk_bytes": 12327922,
+        "accepted": true,
+        "reason": null,
+        "checks": [
+          {
+            "name": "the application is installed and starts",
+            "ok": true,
+            "detail": ""
+          },
+          {
+            "name": "notes are added, trimmed, the newest first",
+            "ok": true,
+            "detail": ""
+          },
+          {
+            "name": "the field is emptied",
+            "ok": true,
+            "detail": ""
+          },
+          {
+            "name": "a blank note is ignored",
+            "ok": true,
+            "detail": ""
+          },
+          {
+            "name": "a note is deleted",
+            "ok": true,
+            "detail": ""
+          },
+          {
+            "name": "notes are kept after a restart",
+            "ok": true,
+            "detail": ""
+          }
+        ]
+      },
+      "tokens": {
+        "input": 10,
+        "cache_write": 18813,
+        "cache_read": 132918,
+        "output": 11329,
+        "thinking": 1336,
+        "total": 163070
+      },
+      "tokens_complete": true,
+      "cost_usd": 0.40370760000000006,
+      "raw_model_usage": {
+        "claude-opus-5-6": {
+          "inputTokens": 10,
+          "outputTokens": 11329,
+          "cacheReadInputTokens": 132918,
+          "cacheCreationInputTokens": 18813,
+          "webSearchRequests": 0,
+          "costUSD": 0.40370760000000006,
+          "contextWindow": 1000000,
+          "maxOutputTokens": 128000,
+          "thinkingTokens": 1336,
+          "cacheCreationEphemeral5mInputTokens": 0,
+          "cacheCreationEphemeral1hInputTokens": 18813,
+          "canonicalModel": "claude-opus-5-6",
+          "provider": "firstParty",
+          "costBasis": "list"
+        }
+      },
+      "turns": 6,
+      "tool_calls": 5,
+      "tool_calls_by_name": {
+        "Bash": 5
+      },
+      "builds": 2,
+      "failed_builds": 1,
+      "build_seconds": 122.5,
+      "read_tokens_estimate": {
+        "build": 1618,
+        "device": 92,
+        "other": 313
+      },
+      "web_commands": [
+        "cd /work\nP=com/example/notes\nmkdir -p src/main/kotlin/$P src/test/kotlin/$P src/main/res/{values,values-night,drawable,mipmap-anydpi}\nprintf '/jeka-output/\\n/.jeka-work/\\n' > .gitignore\ncat > jeka.properties <<'E'\njeka.version=0.12.6\njeka.java.version=21\njeka.classpath=dev.jeka:android-plugin:0.12.6"
+      ],
+      "models": [
+        "claude-opus-5-6"
+      ],
+      "agent_error": false,
+      "agent_finished": true,
+      "download_seconds": 70,
+      "download_mb": 1343.2
+    },
+    {
+      "step": "2-pin",
+      "success": true,
+      "seconds": 353.8,
+      "stopped_by_limit": null,
+      "tests": {
+        "tests": 18,
+        "failures": 0,
+        "reports": 1
+      },
+      "acceptance": {
+        "apk": "jeka-output/com.example.notes.apk",
+        "apk_bytes": 12354472,
+        "accepted": true,
+        "reason": null,
+        "checks": [
+          {
+            "name": "the application is installed and starts",
+            "ok": true,
+            "detail": ""
+          },
+          {
+            "name": "notes are added, trimmed, the newest first",
+            "ok": true,
+            "detail": ""
+          },
+          {
+            "name": "the field is emptied",
+            "ok": true,
+            "detail": ""
+          },
+          {
+            "name": "a blank note is ignored",
+            "ok": true,
+            "detail": ""
+          },
+          {
+            "name": "a note is deleted",
+            "ok": true,
+            "detail": ""
+          },
+          {
+            "name": "notes are kept after a restart",
+            "ok": true,
+            "detail": ""
+          },
+          {
+            "name": "a pinned note comes first",
+            "ok": true,
+            "detail": ""
+          },
+          {
+            "name": "a note is unpinned",
+            "ok": true,
+            "detail": ""
+          },
+          {
+            "name": "a note stays pinned after a restart",
+            "ok": true,
+            "detail": ""
+          },
+          {
+            "name": "the notes of the version before are kept by the update",
+            "ok": true,
+            "detail": ""
+          }
+        ]
+      },
+      "tokens": {
+        "input": 20,
+        "cache_write": 18696,
+        "cache_read": 358479,
+        "output": 10299,
+        "thinking": 1713,
+        "total": 387494
+      },
+      "tokens_complete": true,
+      "cost_usd": 0.4273238,
+      "raw_model_usage": {
+        "claude-opus-5-6": {
+          "inputTokens": 20,
+          "outputTokens": 10299,
+          "cacheReadInputTokens": 358479,
+          "cacheCreationInputTokens": 18696,
+          "webSearchRequests": 0,
+          "costUSD": 0.4273238,
+          "contextWindow": 1000000,
+          "maxOutputTokens": 128000,
+          "thinkingTokens": 1713,
+          "cacheCreationEphemeral5mInputTokens": 0,
+          "cacheCreationEphemeral1hInputTokens": 18696,
+          "canonicalModel": "claude-opus-5-6",
+          "provider": "firstParty",
+          "costBasis": "list"
+        }
+      },
+      "turns": 10,
+      "tool_calls": 8,
+      "tool_calls_by_name": {
+        "Bash": 7,
+        "Read": 1
+      },
+      "builds": 2,
+      "failed_builds": 1,
+      "build_seconds": 29.9,
+      "read_tokens_estimate": {
+        "device": 794,
+        "build": 1090,
+        "other": 559
+      },
+      "web_commands": [
+        "cd /work\ncat > /tmp/edit.py <<'E'\nimport re\nM='/work/src/main/kotlin/com/example/notes/'; T='/work/src/test/kotlin/com/example/notes/'\ndef ed(f,*rs):\n    s=open(f).read()\n    for a,b in rs:\n        assert s.count(a)==1,(f,a,s.count(a)); s=s.replace(a,b)\n    open(f,'w').write(s)\ned('/work/jeka.proper",
+        "cd /work\ncat > /tmp/conv.js <<'E'\nconst fs=require('fs');let s=fs.readFileSync('/tmp/edit.py','utf8');\nconst a=s.indexOf(\"M='/work\"), b=s.indexOf('def ed('), c=s.indexOf(\"ed('/work/jeka.properties'\"), d=s.indexOf('PIN=\"'), e=s.indexOf('# tests');\nconst body=s.slice(c,d)+s.slice(e+8);\nlet out='',i=0,"
+      ],
+      "models": [
+        "claude-opus-5-6"
+      ],
+      "agent_error": false,
+      "agent_finished": true,
+      "download_seconds": 2,
+      "download_mb": 0.0
+    },
+    {
+      "step": "3-sort",
+      "success": true,
+      "seconds": 162.7,
+      "stopped_by_limit": null,
+      "tests": {
+        "tests": 28,
+        "failures": 0,
+        "reports": 1
+      },
+      "acceptance": {
+        "apk": "jeka-output/com.example.notes.apk",
+        "apk_bytes": 13324335,
+        "accepted": true,
+        "reason": null,
+        "checks": [
+          {
+            "name": "the application is installed and starts",
+            "ok": true,
+            "detail": ""
+          },
+          {
+            "name": "notes are added, trimmed, the newest first",
+            "ok": true,
+            "detail": ""
+          },
+          {
+            "name": "the field is emptied",
+            "ok": true,
+            "detail": ""
+          },
+          {
+            "name": "a blank note is ignored",
+            "ok": true,
+            "detail": ""
+          },
+          {
+            "name": "a note is deleted",
+            "ok": true,
+            "detail": ""
+          },
+          {
+            "name": "notes are kept after a restart",
+            "ok": true,
+            "detail": ""
+          },
+          {
+            "name": "a pinned note comes first",
+            "ok": true,
+            "detail": ""
+          },
+          {
+            "name": "a note is unpinned",
+            "ok": true,
+            "detail": ""
+          },
+          {
+            "name": "a note stays pinned after a restart",
+            "ok": true,
+            "detail": ""
+          },
+          {
+            "name": "notes are sorted A-Z ignoring case, pinned first",
+            "ok": true,
+            "detail": ""
+          },
+          {
+            "name": "the order is kept after a restart",
+            "ok": true,
+            "detail": ""
+          },
+          {
+            "name": "back to the newest first",
+            "ok": true,
+            "detail": ""
+          },
+          {
+            "name": "the notes of the version before are kept by the update",
+            "ok": true,
+            "detail": ""
+          }
+        ]
+      },
+      "tokens": {
+        "input": 10,
+        "cache_write": 17518,
+        "cache_read": 247680,
+        "output": 10196,
+        "thinking": 2131,
+        "total": 275404
+      },
+      "tokens_complete": true,
+      "cost_usd": 0.39363999999999993,
+      "raw_model_usage": {
+        "claude-opus-5-6": {
+          "inputTokens": 30,
+          "outputTokens": 20495,
+          "thinkingTokens": 3844,
+          "cacheReadInputTokens": 606159,
+          "cacheCreationInputTokens": 36214,
+          "cacheCreationEphemeral5mInputTokens": 0,
+          "cacheCreationEphemeral1hInputTokens": 36214,
+          "webSearchRequests": 0,
+          "costUSD": 0.8209637999999999,
+          "contextWindow": 1000000,
+          "maxOutputTokens": 128000,
+          "canonicalModel": "claude-opus-5-6",
+          "provider": "firstParty",
+          "costBasis": "list"
+        }
+      },
+      "turns": 4,
+      "tool_calls": 3,
+      "tool_calls_by_name": {
+        "Bash": 3
+      },
+      "builds": 1,
+      "failed_builds": 0,
+      "build_seconds": 63.5,
+      "read_tokens_estimate": {
+        "web": 3006,
+        "build": 521,
+        "other": 433
+      },
+      "web_commands": [
+        "cd /work; cp jeka-output/com.example.notes.apk /tmp/notes-v2.apk; ls /tmp/*.sh /tmp/*.apk\n~/.jeka/cache/android/sdk/platform-tools/adb devices\ncurl -sm 20 https://dl.google.com/dl/android/maven2/androidx/datastore/datastore-preferences/maven-metadata.xml | grep -E '<version>' | tail -6\ncat src/main/"
+      ],
+      "models": [
+        "claude-opus-5-6"
+      ],
+      "agent_error": false,
+      "agent_finished": true,
+      "download_seconds": 11,
+      "download_mb": 3.8
+    },
+    {
+      "step": "4-draft",
+      "success": true,
+      "seconds": 234.1,
+      "stopped_by_limit": null,
+      "tests": {
+        "tests": 29,
+        "failures": 0,
+        "reports": 1
+      },
+      "acceptance": {
+        "apk": "jeka-output/com.example.notes.apk",
+        "apk_bytes": 13324335,
+        "accepted": true,
+        "reason": null,
+        "checks": [
+          {
+            "name": "the application is installed and starts",
+            "ok": true,
+            "detail": ""
+          },
+          {
+            "name": "notes are added, trimmed, the newest first",
+            "ok": true,
+            "detail": ""
+          },
+          {
+            "name": "the field is emptied",
+            "ok": true,
+            "detail": ""
+          },
+          {
+            "name": "a blank note is ignored",
+            "ok": true,
+            "detail": ""
+          },
+          {
+            "name": "a note is deleted",
+            "ok": true,
+            "detail": ""
+          },
+          {
+            "name": "notes are kept after a restart",
+            "ok": true,
+            "detail": ""
+          },
+          {
+            "name": "a pinned note comes first",
+            "ok": true,
+            "detail": ""
+          },
+          {
+            "name": "a note is unpinned",
+            "ok": true,
+            "detail": ""
+          },
+          {
+            "name": "a note stays pinned after a restart",
+            "ok": true,
+            "detail": ""
+          },
+          {
+            "name": "notes are sorted A-Z ignoring case, pinned first",
+            "ok": true,
+            "detail": ""
+          },
+          {
+            "name": "the order is kept after a restart",
+            "ok": true,
+            "detail": ""
+          },
+          {
+            "name": "back to the newest first",
+            "ok": true,
+            "detail": ""
+          },
+          {
+            "name": "the draft is kept when the phone is rotated",
+            "ok": true,
+            "detail": ""
+          },
+          {
+            "name": "the draft is kept when the process is reclaimed",
+            "ok": true,
+            "detail": ""
+          },
+          {
+            "name": "the notes of the version before are kept by the update",
+            "ok": true,
+            "detail": ""
+          }
+        ]
+      },
+      "tokens": {
+        "input": 10,
+        "cache_write": 6853,
+        "cache_read": 300022,
+        "output": 4743,
+        "thinking": 1627,
+        "total": 311628
+      },
+      "tokens_complete": true,
+      "cost_usd": 0.20972840000000015,
+      "raw_model_usage": {
+        "claude-opus-5-6": {
+          "inputTokens": 40,
+          "outputTokens": 25238,
+          "thinkingTokens": 5471,
+          "cacheReadInputTokens": 906181,
+          "cacheCreationInputTokens": 43067,
+          "cacheCreationEphemeral5mInputTokens": 0,
+          "cacheCreationEphemeral1hInputTokens": 43067,
+          "webSearchRequests": 0,
+          "costUSD": 1.0306922,
+          "contextWindow": 1000000,
+          "maxOutputTokens": 128000,
+          "canonicalModel": "claude-opus-5-6",
+          "provider": "firstParty",
+          "costBasis": "list"
+        }
+      },
+      "turns": 4,
+      "tool_calls": 3,
+      "tool_calls_by_name": {
+        "Bash": 3
+      },
+      "builds": 1,
+      "failed_builds": 0,
+      "build_seconds": 73.5,
+      "read_tokens_estimate": {
+        "other": 484,
+        "build": 288
+      },
+      "web_commands": [],
+      "models": [
+        "claude-opus-5-6"
+      ],
+      "agent_error": false,
+      "agent_finished": true,
+      "download_seconds": 7,
+      "download_mb": 0.1
+    }
+  ]
+}

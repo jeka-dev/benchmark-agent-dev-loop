@@ -1,0 +1,84 @@
+package com.example.notes
+
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.ExperimentalCoroutinesApi
+import kotlinx.coroutines.flow.Flow
+import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.first
+import kotlinx.coroutines.flow.map
+import kotlinx.coroutines.runBlocking
+import kotlinx.coroutines.test.UnconfinedTestDispatcher
+import kotlinx.coroutines.test.resetMain
+import kotlinx.coroutines.test.setMain
+import org.junit.After
+import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
+import org.junit.Assert.assertTrue
+import org.junit.Before
+import org.junit.Test
+
+/** The rules, in plain JVM code. */
+@OptIn(ExperimentalCoroutinesApi::class)
+class NotesViewModelTest {
+
+    private val dao = FakeNoteDao()
+    private lateinit var viewModel: NotesViewModel
+
+    @Before
+    fun setUp() {
+        Dispatchers.setMain(UnconfinedTestDispatcher())
+        viewModel = NotesViewModel(dao)
+    }
+
+    @After
+    fun tearDown() = Dispatchers.resetMain()
+
+    @Test
+    fun `is empty at first`() = assertEquals(emptyList<String>(), texts())
+
+    @Test
+    fun `adds the text without its leading and trailing spaces`() {
+        assertTrue(viewModel.add("  Buy  milk \n"))
+        assertEquals(listOf("Buy  milk"), texts())
+    }
+
+    @Test
+    fun `ignores a blank text`() {
+        assertFalse(viewModel.add(""))
+        assertFalse(viewModel.add("  \n\t"))
+        assertEquals(emptyList<String>(), texts())
+    }
+
+    @Test
+    fun `deletes only the given note, even when another has the same text`() {
+        viewModel.add("Same")
+        viewModel.add("Other")
+        viewModel.add("Same")
+        viewModel.delete(dao.notes.value.last())
+        assertEquals(listOf(1L, 2L), dao.notes.value.map { it.id })
+    }
+
+    private fun texts() = dao.notes.value.map { it.text }
+
+    @Test
+    fun `exposes the notes of the database`() = runBlocking {
+        viewModel.add("First")
+        viewModel.add("Second")
+        assertEquals(listOf("Second", "First"), viewModel.notes.first { it.size == 2 }.map { it.text })
+    }
+
+    private class FakeNoteDao : NoteDao {
+        val notes = MutableStateFlow(emptyList<Note>())
+        private var lastId = 0L
+
+        override fun observeAll(): Flow<List<Note>> = notes.map { list -> list.sortedByDescending { it.id } }
+
+        override suspend fun insert(note: Note) {
+            notes.value += note.copy(id = ++lastId)
+        }
+
+        override suspend fun delete(id: Long) {
+            notes.value = notes.value.filterNot { it.id == id }
+        }
+    }
+}
