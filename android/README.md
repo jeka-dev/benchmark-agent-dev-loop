@@ -3,7 +3,8 @@
 What does it cost an AI agent, in tokens and in time, to create an Android application and make it evolve, with JeKa and its
 [Android plugin](https://github.com/jeka-dev/android-plugin), and with Gradle and the Android Gradle plugin?
 
-**Status: no published result yet.** The *Android check* workflow passes with both tools.
+**Status: no published result yet.** Two campaigns of five runs per tool are in `results`. In the last one, JeKa used fewer tokens
+than Gradle, with a guide whose example looks like the scenario: a second scenario is needed before drawing a conclusion.
 
 Same harness and same protocol as the [main benchmark](../README.md): naive agent, one session, same prompts, empty caches,
 closed network, external acceptance test. What differs is below.
@@ -42,8 +43,9 @@ the previous one, and checks that the notes are still there. `tests/test_android
     read ([android-plugin#50](https://github.com/jeka-dev/android-plugin/pull/50)). The example of this guide is an app with Compose
     and Room, as the one of the first step: a usual pair, but it does help here. It doesn't name DataStore.
 - **Device commands** (`jeka android: run`, `adb`, `emulator`...) are not counted as builds, with either tool.
+  - After `android-opus-5.6-medium-guide`: two JeKa commands run at once on the first use failed, for 5 agents out of 5 (jeka#746 too).
 - **Outages are not counted**: when a step fails while a repository refused the downloads of the machine (HTTP 429), or when the
-  emulator of the acceptance test fails twice, the run is dropped, listed in the report with its reason, and has to be run again.
+  emulator of the acceptance test fails twice, or its Android system crashes, the run is dropped, listed in the report with its reason, and has to be run again.
 - Android Studio is not measured: its agent runs in the IDE, and can't be compared in the same conditions.
 - Shared runners vary in speed: compare tokens with confidence, times with caution.
 

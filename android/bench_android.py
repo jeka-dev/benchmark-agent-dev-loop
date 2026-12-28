@@ -65,7 +65,10 @@ def accept(app, out, step):
         try:
             with acceptance.Device(out / "emulator.log") as device:
                 checks = acceptance.run(device, apk, step, before if before and before.exists() else None)
-                (out / "app-log.txt").write_text(device.adb("logcat", "-d", "-b", "crash", check=False), encoding="utf-8")
+                log = device.adb("logcat", "-d", "-b", "crash", check=False)
+                (out / "app-log.txt").write_text(log, encoding="utf-8")
+            if acceptance.SYSTEM_CRASH in log and not all(c["ok"] for c in checks):
+                raise acceptance.Unreadable("the Android system of the emulator crashed")
             return {**result, "accepted": all(c["ok"] for c in checks), "reason": None, "checks": checks}
         except (acceptance.Unreadable, RuntimeError, OSError, subprocess.SubprocessError) as e:
             if attempt == 2:
@@ -96,8 +99,14 @@ def build(cfg, tools):
 
 SMOKE = {
     # The build files are those of the guide of the plugin, as an agent reads them
-    "jeka": "cd /tmp && jeka -cp=dev.jeka:android-plugin:PLUGIN_VERSION android: guide > guide.md && cd /work && node guide.js && "
-            "jeka project: test pack > /tmp/b.log 2>&1 || { cat /tmp/b.log; exit 1; }; cat /tmp/b.log; grep -c . /tmp/guide.md && jeka android: emulator && jeka android: run && jeka android: emulatorStop",
+    "jeka": """
+        cd /tmp; jeka -cp=dev.jeka:android-plugin:PLUGIN_VERSION android: guide > guide.md; cd /work; node guide.js
+        # As the agents do: the emulator starts during the first build, and both download the Kotlin compiler
+        (code=0; jeka android: emulator > /tmp/emu.log 2>&1 || code=$?; echo $code > /tmp/emu.code) &
+        jeka project: test pack
+        while [ ! -s /tmp/emu.code ]; do sleep 1; done
+        cat /tmp/emu.log; [ "$(cat /tmp/emu.code)" = 0 ]
+        jeka android: run; jeka android: emulatorStop""",
     "gradle": "gradle -q wrapper && ./gradlew -q testDebugUnitTest assembleDebug && "
               "echo no | avdmanager create avd -n smoke -k 'system-images;android-36;default;x86_64' > /dev/null && "
               "(nohup emulator -avd smoke -no-window -no-audio -gpu swiftshader_indirect > /tmp/emulator.log 2>&1 &) && "

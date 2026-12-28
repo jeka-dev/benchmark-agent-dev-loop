@@ -52,8 +52,8 @@ Each step alone:
 
 Runs not counted, neither as successes nor as failures: an outage outside the tool made them fail:
 
-- gradle run-2, step 1-create: Maven Central refused the downloads of this machine (HTTP 429)
-- gradle run-4, step 3-sort: the screen of the emulator could not be read by the acceptance test; the same check passes at the next step
+- gradle run-2, step 1-create: Maven Central refused the downloads of this machine (HTTP 429) (1,631,498 tokens in all)
+- gradle run-4, step 3-sort: the screen of the emulator could not be read by the acceptance test; the same check passes at the next step (1,731,656 tokens in all)
 
 Runs to check by hand: a shell command names an outside URL, on a host that builds need:
 

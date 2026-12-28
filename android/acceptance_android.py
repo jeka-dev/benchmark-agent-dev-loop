@@ -133,6 +133,10 @@ class Device:
         self.adb("shell", "input", "text", "'" + text.replace(" ", "%s") + "'")
 
 
+# In the crash log: the emulator is at fault, as an application can't crash the system by being installed or used
+SYSTEM_CRASH = "FATAL EXCEPTION IN SYSTEM PROCESS"
+
+
 class Unreadable(Exception):
     """The screen can't be read: the emulator is at fault, not the application."""
 

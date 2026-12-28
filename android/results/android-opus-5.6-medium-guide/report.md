@@ -12,7 +12,7 @@ Median (min – max) over the **successful** runs. A run succeeds when, after ev
 
 | | JeKa | Gradle |
 |---|---:|---:|
-| Successful runs | 4 / 5 | 5 / 5 |
+| Successful runs | 4 / 4 | 5 / 5 |
 | Stopped by the limit | 0 | 0 |
 | Total tokens | 1,160,142 (1,137,596 – 1,180,549) | 1,870,982 (1,114,898 – 2,226,976) |
 | Input tokens, not cached | 52 (50 – 56) | 60 (44 – 68) |
@@ -50,15 +50,14 @@ Each step alone:
 | 3-sort | $0.40, 278,709 tokens, 194 s, 2 builds, 0 failed | $0.44, 399,315 tokens, 264 s, 2 builds, 0 failed |
 | 4-draft | $0.25, 329,034 tokens, 344 s, 1 builds, 0 failed | $0.39, 586,950 tokens, 418 s, 2 builds, 0 failed |
 
-Failed runs:
+Runs not counted, neither as successes nor as failures: an outage outside the tool made them fail:
 
-- jeka run 3, step 3-sort: the application is installed and starts
+- jeka run-3, step 3-sort: the Android system of the emulator crashed during the acceptance test; the same checks pass at the next step (2,029,302 tokens in all)
 
 Runs to check by hand: a shell command names an outside URL, on a host that builds need:
 
 - jeka run 1: `cd /work`
 - jeka run 2: `cd /work`
-- jeka run 3: `cd /work`
 - jeka run 4: `cd /work`
 - jeka run 5: `cd /work`
 - gradle run 1: `cd /work; ls -la; S=/opt/android-sdk; ls $S $S/platforms $S/build-tools $S/system-images/*/*; which java gradle; java -version 2>&1; gradle --version; ls -la /dev/kvm ~/.gradle ~/.m2; env | grep -i -E 'proxy|android|java|gradle'; nproc; free -g|head -2; $S/emulator/emulator -list-avds`

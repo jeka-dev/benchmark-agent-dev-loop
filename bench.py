@@ -868,7 +868,7 @@ def report(cfg, args):
             continue
         # Dropped when they ran, or found afterward by reading them
         dropped = [json.loads(p.read_text(encoding="utf-8")) for p in sorted((camp / s).glob("*/not-counted-*.json"))]
-        dropped += [{"tool": t, "run": f"run-{r['run']}", **r["infrastructure"]} for t in tools for r in sub[t] if r.get("infrastructure")]
+        dropped += [{"tool": t, "run": f"run-{r['run']}", **r["infrastructure"], "tokens": r["tokens"]["total"]} for t in tools for r in sub[t] if r.get("infrastructure")]
         sub = {t: [r for r in sub[t] if not r.get("infrastructure")] for t in tools}
         good = {t: [r for r in sub[t] if r["success"] and not r["other_version"]] for t in tools}
         md += ["", f"## Web {s}", "", "| | " + " | ".join(m["tools"][t]["label"] for t in tools) + " |",
@@ -903,7 +903,8 @@ def report(cfg, args):
             md += [f"- {r['tool']} run {r['run']}: {r['other_version']}" for r in moved]
         if dropped:
             md += ["", "Runs not counted, neither as successes nor as failures: an outage outside the tool made them fail:", ""]
-            md += [f"- {d['tool']} {d['run']}, step {d['step']}: {d['reason']}" for d in dropped]
+            md += [f"- {d['tool']} {d['run']}, step {d['step']}: {d['reason']}"
+                   + (f" ({d['tokens']:,} tokens in all)" if d.get("tokens") else "") for d in dropped]
         failed = [r for t in tools for r in sub[t] if not r["success"]]
         if failed:
             md += ["", "Failed runs:", ""]
