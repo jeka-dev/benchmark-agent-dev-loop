@@ -32,10 +32,11 @@ the previous one, and checks that the notes are still there. `tests/test_android
   developer. With JeKa, nothing: it downloads them, which counts in its time. Download time is reported apart.
 - **What the first prompt tells**: with JeKa, the coordinate of the plugin and where its documentation is, since it is not released
   and no model knows it. With Gradle, where the SDK is. The rest is the same.
-- **JeKa was fixed before the first run**: it failed on DataStore, the library of the third step, as it took both the Android and
-  the JVM module of `datastore-core` ([jeka#742](https://github.com/jeka-dev/jeka/pull/742)). The reference application of this
-  benchmark found it. JeKa is built from the commit of this fix, named `0.12.6` in the images, though this version is not released.
-  Gradle got no such feedback.
+- **JeKa was fixed twice thanks to this benchmark**, and Gradle got no such feedback. Before the pilot: it failed on DataStore, the
+  library of the third step, as it took both the Android and the JVM module of `datastore-core`
+  ([jeka#742](https://github.com/jeka-dev/jeka/pull/742)). After the pilot: a Kotlin compilation error printed the whole classpath
+  ([jeka#743](https://github.com/jeka-dev/jeka/pull/743)). JeKa is built from a commit that holds both, named `0.12.6` in the images,
+  though this version is not released. The pilot ran without the second one: don't mix it with later campaigns.
 - **Device commands** (`jeka android: run`, `adb`, `emulator`...) are not counted as builds, with either tool.
 - Android Studio is not measured: its agent runs in the IDE, and can't be compared in the same conditions.
 - Shared runners vary in speed: compare tokens with confidence, times with caution.
