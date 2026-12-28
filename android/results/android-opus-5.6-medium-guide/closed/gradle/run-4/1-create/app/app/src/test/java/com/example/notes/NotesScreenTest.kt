@@ -1,0 +1,102 @@
+package com.example.notes
+
+import androidx.compose.ui.semantics.SemanticsProperties
+import androidx.compose.ui.semantics.getOrNull
+import androidx.compose.ui.test.assertCountEquals
+import androidx.compose.ui.test.assertIsDisplayed
+import androidx.compose.ui.test.hasContentDescription
+import androidx.compose.ui.test.hasScrollToIndexAction
+import androidx.compose.ui.test.junit4.v2.createAndroidComposeRule
+import androidx.compose.ui.test.onAllNodesWithText
+import androidx.compose.ui.test.onNodeWithContentDescription
+import androidx.compose.ui.test.onNodeWithText
+import androidx.compose.ui.test.performClick
+import androidx.compose.ui.test.performScrollToIndex
+import androidx.compose.ui.test.performTextInput
+import androidx.test.ext.junit.runners.AndroidJUnit4
+import org.junit.Assert.assertEquals
+import org.junit.Assert.assertTrue
+import org.junit.Rule
+import org.junit.Test
+import org.junit.runner.RunWith
+
+/** The whole application, from the activity to the database, on the JVM thanks to Robolectric. */
+@RunWith(AndroidJUnit4::class)
+class NotesScreenTest {
+    @get:Rule
+    val rule = createAndroidComposeRule<MainActivity>()
+
+    private val field get() = rule.onNodeWithContentDescription("New note")
+
+    private fun fieldText() =
+        field.fetchSemanticsNode().config.getOrNull(SemanticsProperties.EditableText)?.text
+
+    private fun waitForText(text: String, count: Int = 1) = rule.waitUntil(5_000) {
+        rule.onAllNodesWithText(text).fetchSemanticsNodes().size == count
+    }
+
+    private fun add(text: String) {
+        field.performTextInput(text)
+        rule.onNodeWithText("Add").performClick()
+    }
+
+    private fun top(text: String) =
+        rule.onNodeWithText(text).fetchSemanticsNode().boundsInRoot.top
+
+    @Test
+    fun `starts empty`() {
+        waitForText("No notes yet")
+        assertEquals("", fieldText())
+        rule.onAllNodes(hasContentDescription("Delete ", substring = true)).assertCountEquals(0)
+    }
+
+    @Test
+    fun `adding trims the note and empties the field`() {
+        add("  Buy milk  ")
+        waitForText("Buy milk")
+        assertEquals("", fieldText())
+        rule.onNodeWithContentDescription("Delete Buy milk").assertIsDisplayed()
+    }
+
+    @Test
+    fun `adding a blank text does nothing`() {
+        add("   ")
+        waitForText("No notes yet")
+        assertEquals("   ", fieldText())
+    }
+
+    @Test
+    fun `newest note is on top and delete removes only its own note`() {
+        add("First")
+        waitForText("First")
+        add("Second")
+        waitForText("Second")
+        assertTrue(top("Second") < top("First"))
+
+        rule.onNodeWithContentDescription("Delete Second").performClick()
+        waitForText("Second", count = 0)
+        rule.onNodeWithText("First").assertIsDisplayed()
+    }
+
+    @Test
+    fun `a new note is visible even when the list was scrolled`() {
+        repeat(20) {
+            add("Note $it.")
+            waitForText("Note $it.")
+        }
+        rule.onNode(hasScrollToIndexAction()).performScrollToIndex(19)
+        add("Latest")
+        waitForText("Latest")
+        rule.onNodeWithText("Latest").assertIsDisplayed()
+    }
+
+    @Test
+    fun `notes and typed text survive recreating the activity`() {
+        add("Kept")
+        waitForText("Kept")
+        field.performTextInput("Draft")
+        rule.activityRule.scenario.recreate()
+        waitForText("Kept")
+        assertEquals("Draft", fieldText())
+    }
+}

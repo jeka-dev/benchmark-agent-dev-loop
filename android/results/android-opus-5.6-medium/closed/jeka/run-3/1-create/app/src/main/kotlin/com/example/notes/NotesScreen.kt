@@ -1,0 +1,129 @@
+package com.example.notes
+
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.WindowInsets
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.safeDrawing
+import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.lazy.rememberLazyListState
+import androidx.compose.material3.Button
+import androidx.compose.material3.Card
+import androidx.compose.material3.ExperimentalMaterial3Api
+import androidx.compose.material3.Icon
+import androidx.compose.material3.IconButton
+import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.OutlinedTextField
+import androidx.compose.material3.Scaffold
+import androidx.compose.material3.Text
+import androidx.compose.material3.TopAppBar
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.saveable.rememberSaveable
+import androidx.compose.runtime.setValue
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.res.painterResource
+import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.unit.dp
+import com.example.notes.data.Note
+
+/**
+ * @param notes the notes in display order, or `null` while they are loading.
+ * @param onAdd adds the text as a note, and returns whether it was accepted.
+ */
+@OptIn(ExperimentalMaterial3Api::class)
+@Composable
+fun NotesScreen(notes: List<Note>?, onAdd: (String) -> Boolean, onDelete: (Note) -> Unit) {
+    Scaffold(
+        topBar = { TopAppBar(title = { Text(stringResource(R.string.app_name)) }) },
+        contentWindowInsets = WindowInsets.safeDrawing,
+    ) { insets ->
+        Column(
+            modifier = Modifier.fillMaxSize().padding(insets).padding(horizontal = 16.dp),
+            verticalArrangement = Arrangement.spacedBy(16.dp),
+        ) {
+            NewNoteRow(onAdd)
+            when {
+                notes == null -> Unit
+                notes.isEmpty() -> Text(
+                    text = stringResource(R.string.no_notes),
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                )
+                else -> NoteList(notes, onDelete)
+            }
+        }
+    }
+}
+
+@Composable
+private fun NewNoteRow(onAdd: (String) -> Boolean) {
+    var text by rememberSaveable { mutableStateOf("") }
+    val description = stringResource(R.string.new_note)
+    Row(
+        modifier = Modifier.fillMaxWidth(),
+        horizontalArrangement = Arrangement.spacedBy(8.dp),
+        verticalAlignment = Alignment.CenterVertically,
+    ) {
+        OutlinedTextField(
+            value = text,
+            onValueChange = { text = it },
+            placeholder = { Text(stringResource(R.string.new_note_placeholder)) },
+            maxLines = 4,
+            modifier = Modifier.weight(1f).semantics { contentDescription = description },
+        )
+        Button(onClick = { if (onAdd(text)) text = "" }) {
+            Text(stringResource(R.string.add))
+        }
+    }
+}
+
+@Composable
+private fun NoteList(notes: List<Note>, onDelete: (Note) -> Unit) {
+    val listState = rememberLazyListState()
+    val newestId = notes.first().id
+    var lastNewestId by rememberSaveable { mutableStateOf(newestId) }
+
+    // The list stays on the item it was showing when one is inserted above: scroll to reveal the new note.
+    LaunchedEffect(newestId) {
+        if (newestId > lastNewestId) listState.scrollToItem(0)
+        lastNewestId = newestId
+    }
+
+    LazyColumn(
+        state = listState,
+        modifier = Modifier.fillMaxSize(),
+        verticalArrangement = Arrangement.spacedBy(8.dp),
+    ) {
+        items(notes, key = { it.id }) { note ->
+            NoteCard(note, onDelete = { onDelete(note) })
+        }
+    }
+}
+
+@Composable
+private fun NoteCard(note: Note, onDelete: () -> Unit) {
+    val deleteDescription = stringResource(R.string.delete_note, note.text)
+    Card(modifier = Modifier.fillMaxWidth()) {
+        Row(
+            modifier = Modifier.padding(start = 16.dp, top = 4.dp, end = 4.dp, bottom = 4.dp),
+            verticalAlignment = Alignment.CenterVertically,
+        ) {
+            Text(text = note.text, modifier = Modifier.weight(1f))
+            IconButton(
+                onClick = onDelete,
+                modifier = Modifier.semantics { contentDescription = deleteDescription },
+            ) {
+                Icon(painterResource(R.drawable.ic_delete), contentDescription = null)
+            }
+        }
+    }
+}

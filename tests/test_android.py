@@ -104,6 +104,13 @@ class Acceptance(unittest.TestCase):
         }.items():
             self.assertIn(name, failed(bug), bug)
 
+    def test_unreadable_screen_is_not_a_failed_check(self):
+        class Broken(FakePhone):
+            def screen(self):
+                raise acceptance.Unreadable("the screen could not be read")
+        with self.assertRaises(acceptance.Unreadable):
+            acceptance.run(Broken(), "new", 1, patience=0)
+
     def test_dump(self):
         xml = '<hierarchy><node text="" content-desc="New note" class="android.widget.EditText" bounds="[0,100][200,300]"/></hierarchy>'
         self.assertEqual([Node("", "New note", "android.widget.EditText", 100, 200)], acceptance.nodes(xml))

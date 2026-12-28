@@ -1,0 +1,11 @@
+package com.example.notes
+
+import androidx.room.Entity
+import androidx.room.PrimaryKey
+
+/** The ids always increase, even after deletions: they give the order of creation. */
+@Entity(tableName = "note")
+data class Note(
+    @PrimaryKey(autoGenerate = true) val id: Long = 0,
+    val text: String,
+)

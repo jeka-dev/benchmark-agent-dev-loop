@@ -63,6 +63,7 @@ class Device:
                 self.adb("shell", "settings", "put", "global", name, "0")
             self.adb("shell", "settings", "put", "secure", "show_ime_with_hard_keyboard", "0")
             self.adb("shell", "settings", "put", "system", "accelerometer_rotation", "0")
+            self.adb("shell", "settings", "put", "global", "hide_error_dialogs", "1")  # "System UI isn't responding"
             self.adb("shell", "wm", "dismiss-keyguard")
             return self
         except BaseException:
@@ -116,20 +117,28 @@ class Device:
         time.sleep(3)
 
     def screen(self):
-        for _ in range(5):
+        for _ in range(20):
             self.adb("shell", "rm", "-f", "/sdcard/ui.xml")
             self.adb("shell", "uiautomator", "dump", "/sdcard/ui.xml", check=False)
             xml = self.adb("shell", "cat", "/sdcard/ui.xml", check=False)
             if "<hierarchy" in xml:
                 return nodes(xml[xml.index("<"):])
-            time.sleep(1)
-        raise RuntimeError("the screen could not be read")
+            time.sleep(2)
+        raise Unreadable("the screen could not be read")
 
     def tap(self, node):
         self.adb("shell", "input", "tap", node.x, node.y)
 
     def type(self, text):
         self.adb("shell", "input", "text", "'" + text.replace(" ", "%s") + "'")
+
+
+# In the crash log: the emulator is at fault, as an application can't crash the system by being installed or used
+SYSTEM_CRASH = "FATAL EXCEPTION IN SYSTEM PROCESS"
+
+
+class Unreadable(Exception):
+    """The screen can't be read: the emulator is at fault, not the application."""
 
 
 class Missing(Exception):

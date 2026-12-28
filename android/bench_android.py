@@ -65,11 +65,15 @@ def accept(app, out, step):
         try:
             with acceptance.Device(out / "emulator.log") as device:
                 checks = acceptance.run(device, apk, step, before if before and before.exists() else None)
-                (out / "app-log.txt").write_text(device.adb("logcat", "-d", "-b", "crash", check=False), encoding="utf-8")
+                log = device.adb("logcat", "-d", "-b", "crash", check=False)
+                (out / "app-log.txt").write_text(log, encoding="utf-8")
+            if acceptance.SYSTEM_CRASH in log and not all(c["ok"] for c in checks):
+                raise acceptance.Unreadable("the Android system of the emulator crashed")
             return {**result, "accepted": all(c["ok"] for c in checks), "reason": None, "checks": checks}
-        except (RuntimeError, OSError, subprocess.SubprocessError):
+        except (acceptance.Unreadable, RuntimeError, OSError, subprocess.SubprocessError) as e:
             if attempt == 2:
-                raise
+                return {**result, "accepted": False, "reason": None, "checks": [],
+                        "infrastructure": f"the emulator of the acceptance test failed twice ({str(e).splitlines()[0]})"}
 
 
 def configure():
@@ -94,7 +98,15 @@ def build(cfg, tools):
 
 
 SMOKE = {
-    "jeka": "jeka project: test pack && jeka android: emulator && jeka android: run && jeka android: emulatorStop",
+    # The build files are those of the guide of the plugin, as an agent reads them
+    "jeka": """
+        cd /tmp; jeka -cp=dev.jeka:android-plugin:PLUGIN_VERSION android: guide > guide.md; cd /work; node guide.js
+        # As the agents do: the emulator starts during the first build, and both download the Kotlin compiler
+        (code=0; jeka android: emulator > /tmp/emu.log 2>&1 || code=$?; echo $code > /tmp/emu.code) &
+        jeka project: test pack
+        while [ ! -s /tmp/emu.code ]; do sleep 1; done
+        cat /tmp/emu.log; [ "$(cat /tmp/emu.code)" = 0 ]
+        jeka android: run; jeka android: emulatorStop""",
     "gradle": "gradle -q wrapper && ./gradlew -q testDebugUnitTest assembleDebug && "
               "echo no | avdmanager create avd -n smoke -k 'system-images;android-36;default;x86_64' > /dev/null && "
               "(nohup emulator -avd smoke -no-window -no-audio -gpu swiftshader_indirect > /tmp/emulator.log 2>&1 &) && "
@@ -118,7 +130,7 @@ def smoke(cfg, tools):
             bench.supply(box, "/work", HERE / "reference/app")
             bench.supply(box, "/work", HERE / "reference" / tool)
             script = "set -e; if curl -s -m 5 -o /dev/null https://jeka.dev; then echo The web is not closed; exit 9; fi; claude --version; "
-            r = subprocess.run(["docker", "exec", box, "bash", "-c", script + SMOKE[tool]], stdout=subprocess.PIPE,
+            r = subprocess.run(["docker", "exec", box, "bash", "-c", script + SMOKE[tool].replace("PLUGIN_VERSION", cfg["tools"][tool].get("plugin_version", ""))], stdout=subprocess.PIPE,
                                stderr=subprocess.STDOUT, text=True, errors="replace")
             problems = [f"exit code {r.returncode}:\n{r.stdout[-6000:]}"] if r.returncode else []
             app = out / "app"
@@ -134,8 +146,9 @@ def smoke(cfg, tools):
             except (RuntimeError, OSError, subprocess.SubprocessError) as e:
                 acc = {"accepted": False, "reason": repr(e), "checks": []}
             if not acc["accepted"]:
-                problems.append(f"acceptance: {acc['reason']} {[c for c in acc['checks'] if not c['ok']]}")
+                problems.append(f"acceptance: {acc['reason'] or acc.get('infrastructure')} {[c for c in acc['checks'] if not c['ok']]}")
             refused = sorted({x["refused"] or "?" for x in map(json.loads, bench.docker("logs", gw).stdout.splitlines()) if "refused" in x})
+            print(r.stdout[-5000:])
             print(f"{tool}: {'FAILED' if problems else 'ok'}, {len(acc['checks'])} checks, {tests['tests']} tests, refused hosts: {refused}",
                   *problems, sep="\n  ", flush=True)
             if problems:
