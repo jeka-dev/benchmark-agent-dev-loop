@@ -1,0 +1,120 @@
+name: Android benchmark
+
+# Spends tokens: started by hand only.
+on:
+  workflow_dispatch:
+    inputs:
+      campaign:
+        description: Campaign name (the same name completes an existing campaign)
+        required: true
+        default: android-pilot
+      runs:
+        description: Runs per tool
+        required: true
+        type: number
+        default: 1
+      tools:
+        description: Tools to run
+        required: true
+        type: choice
+        options: [jeka gradle, jeka, gradle]
+        default: jeka gradle
+      model:
+        description: Model of the agent
+        type: string
+        default: claude-opus-5-6
+      effort:
+        description: Effort of the agent
+        type: choice
+        options: [low, medium, high]
+        default: medium
+      parallel:
+        description: Runs at the same time
+        required: true
+        type: number
+        default: 2
+
+permissions:
+  contents: read
+
+concurrency:
+  group: android-benchmark
+
+env:
+  CAMPAIGN: ${{ inputs.campaign }}
+  MODEL: ${{ inputs.model }}
+  EFFORT: ${{ inputs.effort }}
+
+jobs:
+  plan:
+    runs-on: ubuntu-latest
+    outputs:
+      matrix: ${{ steps.plan.outputs.matrix }}
+    steps:
+      - uses: actions/checkout@v7
+      - id: plan
+        env:
+          RUNS: ${{ inputs.runs }}
+          TOOLS: ${{ inputs.tools }}
+        run: |
+          matrix=$(./android/bench_android.py plan --campaign "$CAMPAIGN" --runs "$RUNS" --tools $TOOLS)
+          echo "matrix=$matrix" | tee -a "$GITHUB_OUTPUT"
+
+  run:
+    needs: plan
+    if: needs.plan.outputs.matrix != '[]'
+    name: ${{ matrix.item.tool }} ${{ matrix.item.number }}
+    runs-on: ubuntu-latest
+    timeout-minutes: 180
+    strategy:
+      fail-fast: false
+      max-parallel: ${{ fromJSON(inputs.parallel) }}
+      matrix:
+        item: ${{ fromJSON(needs.plan.outputs.matrix) }}
+    env:
+      TOOL: ${{ matrix.item.tool }}
+      NUMBER: ${{ matrix.item.number }}
+    steps:
+      - uses: actions/checkout@v7
+      - run: ./android/setup_runner.sh
+      - run: ./android/bench_android.py build --tools "$TOOL"
+      - name: Run the agent
+        env:
+          CLAUDE_CODE_OAUTH_TOKEN: ${{ secrets.CLAUDE_CODE_OAUTH_TOKEN }}
+          # one or the other: an API key would be billed instead of the subscription
+          ANTHROPIC_API_KEY: ${{ !secrets.CLAUDE_CODE_OAUTH_TOKEN && secrets.ANTHROPIC_API_KEY || '' }}
+        run: ./android/bench_android.py --model "$MODEL" --effort "$EFFORT" run --campaign "$CAMPAIGN" --tools "$TOOL" --number "$NUMBER"
+      - name: Pack the results
+        if: always()
+        run: tar czf run.tgz --exclude=app.apk --exclude=emulator.log "android/results/$CAMPAIGN"
+      - uses: actions/upload-artifact@v7
+        if: always()
+        with:
+          name: ${{ matrix.item.tool }}-${{ matrix.item.number }}
+          path: run.tgz
+
+  report:
+    needs: run
+    if: ${{ !cancelled() && needs.run.result != 'skipped' }}
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/download-artifact@v8
+        with:
+          path: /tmp/runs
+      - name: Report and commit the results
+        run: |
+          find /tmp/runs -name run.tgz -exec tar xzf {} --skip-old-files \;
+          for d in "android/results/$CAMPAIGN"/*/*/run-*; do
+            [ -f "$d/result.json" ] || rm -rf "$d"
+          done
+          ./android/bench_android.py report --campaign "$CAMPAIGN"
+          cat "android/results/$CAMPAIGN/report.md" >> "$GITHUB_STEP_SUMMARY"
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git add -f "android/results/$CAMPAIGN"
+          git diff --cached --quiet || git commit -q -m "Results of Android campaign $CAMPAIGN"
+          git pull -q --rebase
+          git push

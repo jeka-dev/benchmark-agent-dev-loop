@@ -1,0 +1,26 @@
+name: Android check
+
+# No token needed: the reference application, built with each tool through the closed network, then used on an emulator.
+on:
+  pull_request:
+    paths: ["android/**", "bench.py", "gateway/**", ".github/workflows/android-check.yml"]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  smoke:
+    runs-on: ubuntu-latest
+    timeout-minutes: 60
+    strategy:
+      fail-fast: false
+      matrix:
+        tool: [jeka, gradle]
+    steps:
+      - uses: actions/checkout@v7
+      - run: python3 -m unittest discover tests
+      - name: Emulator of the acceptance test
+        run: ./android/setup_runner.sh
+      - run: ./android/bench_android.py build --tools ${{ matrix.tool }}
+      - run: ./android/bench_android.py smoke --tools ${{ matrix.tool }}
