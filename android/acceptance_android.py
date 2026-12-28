@@ -4,6 +4,7 @@ import os
 import pathlib
 import re
 import subprocess
+import tempfile
 import time
 import xml.etree.ElementTree as ET
 import zipfile
@@ -28,14 +29,18 @@ class Device:
     def __init__(self, log):
         self.home = pathlib.Path(os.environ.get("ANDROID_HOME") or os.environ["ANDROID_SDK_ROOT"])
         self.serial, self.log = "emulator-5580", log
+        # avdmanager and the emulator don't agree on the default place when XDG_CONFIG_HOME is set, as on GitHub runners
+        self.avds = pathlib.Path(tempfile.gettempdir(), "agentbench-avd")
+        self.avds.mkdir(exist_ok=True)
+        self.env = {**os.environ, "ANDROID_AVD_HOME": str(self.avds)}
 
     def __enter__(self):
         avd = "agentbench"
         tools = self.home / "cmdline-tools/latest/bin/avdmanager"
         subprocess.run([tools, "create", "avd", "--force", "-n", avd, "-k", IMAGE, "-d", "pixel_6"], input="no\n", text=True,
-                       check=True, capture_output=True)
+                       check=True, capture_output=True, env=self.env)
         # The default one is larger than what is left on a GitHub runner
-        config = pathlib.Path(os.environ.get("ANDROID_AVD_HOME") or pathlib.Path.home() / ".android/avd", avd + ".avd", "config.ini")
+        config = self.avds / f"{avd}.avd/config.ini"
         lines = [x for x in config.read_text(encoding="utf-8").splitlines() if not re.match(r"disk\.dataPartition\.size|hw\.keyboard\s*=", x)]
         config.write_text("\n".join([*lines, "disk.dataPartition.size=2G", "hw.keyboard=yes"]) + "\n", encoding="utf-8")
         self.out = open(self.log, "w", encoding="utf-8")
@@ -43,7 +48,7 @@ class Device:
         self.process = subprocess.Popen(
             [self.home / "emulator/emulator", "-avd", avd, "-port", "5580", "-no-window", "-no-audio", "-no-boot-anim",
              "-no-snapshot", "-wipe-data", "-gpu", "swiftshader_indirect", "-prop", "qemu.hw.mainkeys=0"],
-            stdout=self.out, stderr=subprocess.STDOUT)
+            stdout=self.out, stderr=subprocess.STDOUT, env=self.env)
         try:
             for _ in range(150):
                 if self.process.poll() is not None:

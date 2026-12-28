@@ -128,7 +128,10 @@ def smoke(cfg, tools):
                 problems.append(f"tests: {tests}")
             step_dir = out / bench.STEPS[-1]
             step_dir.mkdir()
-            acc = accept(app, step_dir, len(bench.STEPS))
+            try:
+                acc = accept(app, step_dir, len(bench.STEPS))
+            except (RuntimeError, OSError, subprocess.SubprocessError) as e:
+                acc = {"accepted": False, "reason": repr(e), "checks": []}
             if not acc["accepted"]:
                 problems.append(f"acceptance: {acc['reason']} {[c for c in acc['checks'] if not c['ok']]}")
             refused = sorted({x["refused"] or "?" for x in map(json.loads, bench.docker("logs", gw).stdout.splitlines()) if "refused" in x})
