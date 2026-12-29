@@ -114,6 +114,15 @@ class Device:
     def installed(self):
         return f"package:{self.app}" in self.adb("shell", "pm", "list", "packages", self.app).split()
 
+    def share(self, text, subject=None):
+        """What the share sheet of another application sends, to the application itself."""
+        extras = ["--es", "android.intent.extra.TEXT", f"'{text}'"] + (["--es", "android.intent.extra.SUBJECT", f"'{subject}'"] if subject else [])
+        self.adb("shell", "am", "start", "-W", "-a", "android.intent.action.SEND", "-t", "text/plain", *extras, "-p", self.app)
+
+    def open(self, link):
+        self.adb("shell", "am", "start", "-W", "-a", "android.intent.action.VIEW", "-c", "android.intent.category.BROWSABLE", "-d", f"'{link}'",
+                 "-p", self.app)
+
     def clear(self):
         """As just installed: no data, and no permission."""
         self.stop()
