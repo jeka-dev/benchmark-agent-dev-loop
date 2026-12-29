@@ -1,0 +1,92 @@
+package com.example.weather
+
+import android.os.Looper
+import android.view.View
+import android.widget.Button
+import android.widget.TextView
+import androidx.recyclerview.widget.RecyclerView
+import androidx.test.core.app.ActivityScenario
+import androidx.test.core.app.ApplicationProvider
+import androidx.test.ext.junit.runners.AndroidJUnit4
+import java.io.IOException
+import org.junit.Assert.assertEquals
+import org.junit.Before
+import org.junit.Test
+import org.junit.runner.RunWith
+import org.robolectric.Shadows.shadowOf
+
+/** The screen itself, on the JVM. */
+@RunWith(AndroidJUnit4::class)
+class MainActivityTest {
+
+    private var requests = 0
+    private var answer: () -> List<City> = { listOf(City("Paris", 12.4), City("Oslo", -3.0)) }
+
+    @Before
+    fun setRepository() {
+        ApplicationProvider.getApplicationContext<WeatherApplication>().repository = CityRepository {
+            requests++
+            answer()
+        }
+    }
+
+    private fun MainActivity.rows(): List<Pair<String, String>> {
+        // The adapter computes the differences in a background thread
+        val list = findViewById<RecyclerView>(R.id.cities)
+        val adapter = list.adapter as CityAdapter
+        return (0 until adapter.itemCount).map {
+            val holder = adapter.onCreateViewHolder(list, 0)
+            adapter.onBindViewHolder(holder, it)
+            holder.name.text.toString() to holder.temperature.text.toString()
+        }
+    }
+
+    private fun MainActivity.waitForRows(expected: List<Pair<String, String>>) {
+        val end = System.currentTimeMillis() + 5_000
+        while (rows() != expected && System.currentTimeMillis() < end) {
+            shadowOf(Looper.getMainLooper()).idle()
+            Thread.sleep(10)
+        }
+        assertEquals(expected, rows())
+    }
+
+    private fun MainActivity.assertError(visibility: Int) {
+        val error = findViewById<TextView>(R.id.error)
+        assertEquals("No connection", error.text.toString())
+        assertEquals(visibility, error.visibility)
+    }
+
+    @Test
+    fun `shows, keeps and refreshes the cities`() {
+        ActivityScenario.launch(MainActivity::class.java).use { scenario ->
+            scenario.onActivity { activity ->
+                val refresh = activity.findViewById<Button>(R.id.refresh)
+                val both = listOf("Oslo" to "-3 °C", "Paris" to "12 °C")
+                assertEquals("Refresh", refresh.text.toString())
+                activity.waitForRows(both)
+                activity.assertError(View.GONE)
+
+                answer = { throw IOException() }
+                refresh.performClick()
+                shadowOf(Looper.getMainLooper()).idle()
+                activity.waitForRows(both)
+                activity.assertError(View.VISIBLE)
+
+                answer = { listOf(City("Rome", 20.5)) }
+                refresh.performClick()
+                activity.waitForRows(listOf("Rome" to "21 °C"))
+                activity.assertError(View.GONE)
+                assertEquals(3, requests)
+            }
+        }
+    }
+
+    @Test
+    fun `a rotation keeps the cities without a new request`() {
+        ActivityScenario.launch(MainActivity::class.java).use { scenario ->
+            scenario.recreate()
+            scenario.onActivity { it.waitForRows(listOf("Oslo" to "-3 °C", "Paris" to "12 °C")) }
+            assertEquals(1, requests)
+        }
+    }
+}
