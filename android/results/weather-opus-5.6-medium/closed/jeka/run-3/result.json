@@ -1,0 +1,617 @@
+{
+  "tool": "jeka",
+  "series": "closed",
+  "run": 3,
+  "date": "2026-12-29T12:42:08+00:00",
+  "success": false,
+  "stopped_by_limit": null,
+  "tokens": {
+    "input": 86,
+    "cache_write": 108112,
+    "cache_read": 2635205,
+    "output": 46452,
+    "thinking": 7055,
+    "total": 2789855
+  },
+  "seconds": 1820.2,
+  "build_seconds": 995.0,
+  "download_seconds": 62,
+  "download_mb": 1880.5,
+  "cost_usd": 2.3213,
+  "turns": 50,
+  "tool_calls": 40,
+  "builds": 10,
+  "failed_builds": 1,
+  "read_tokens_estimate": {
+    "build": 5914,
+    "other": 4889,
+    "web": 1828,
+    "device": 3217,
+    "help": 8150
+  },
+  "web_commands": [
+    "cd /work; mkdir -p src/main/{kotlin/com/example/weather,res/{values,layout,xml,drawable,mipmap-anydpi}} src/test/kotlin/com/example/weather dist\ncat > jeka.properties <<'E'\njeka.version=0.12.5\njeka.java.version=21\njeka.classpath=dev.jeka:android-plugin:0.12.5-0 & dev.jeka:kotlin-plugin\n\n@project=on\n",
+    "J=$(ls -d ~/.jeka/cache/jdks/*21*/bin/jstack|head -1); timeout 20 $J 185 | grep -E -A14 'pool|download|Worker|Http' | grep -E '^\"|at (dev|java.net|sun.net|java.io)' | head -50\nfind ~/.jeka/cache/maven-repo -mmin -30 -type f -printf '%T+ %s %p\\n' | sort | tail -5\nfind ~/.jeka/cache/maven-repo -type f",
+    "cd ~/.jeka/cache/maven-repo; find . -name '*.pom' -mmin -30 | while read p; do b=${p%.pom}; ls $b.jar $b.aar >/dev/null 2>&1; [ -e $b.jar ] || [ -e $b.aar ] || { grep -q '<packaging>pom' $p || echo ${b#./}; }; done > /tmp/missing; wc -l < /tmp/missing\nxargs -P 8 -I{} sh -c 'for r in https://repo1.ma",
+    "cd /work; timeout 60 jeka android: --doc 2>&1 | grep -v '^$' | head -150; mkdir -p /tmp/doc; curl -sSL -m 20 https://raw.githubusercontent.com/jeka-dev/android-plugin/HEAD/README.md -o /tmp/doc/r.md; wc /tmp/doc/r.md; grep -n -i -B2 -A45 'flavor' /tmp/doc/r.md | head -220",
+    "cd /work\n(jeka android: emulator > /tmp/emu.log 2>&1 &)\nsed -i 's/^@android.versionCode=1$/&\\n\\n# Editions: select one with -D@android.flavor=free or paid. MAX_CITIES is the number of cities shown.\\n@android.buildConfig=true\\n@android.flavors.free.applicationIdSuffix=.free\\n@android.flavors.free.bui",
+    "cd /work; ls -la; cat .gitignore jeka.properties; K=$(ls -d ~/.jeka/cache/jdks/*21*/bin/keytool|head -1); WEATHER_PASSWORD=weather-demo $K -list -v -keystore release.jks -storepass:env WEATHER_PASSWORD | grep -E 'Alias|Entry|SHA256:|Valid|Owner|algorithm'\ntimeout 60 jeka android: --doc 2>&1 | grep -",
+    "J=$(find ~/.jeka/cache -name 'android-plugin*0.12.5-0*.jar'|head -1); echo $J; mkdir -p /tmp/pl; cd /tmp/pl; B=$(ls -d ~/.jeka/cache/jdks/*21*/bin|head -1); $B/jar tf $J | grep -iE 'BuildType|AndroidKBean|\\.md$|\\.java$' | head -40; grep -rn 'env\\b\\|\\${' /tmp/doc/r.md | head; curl -sSL -m 20 'https:/",
+    "cd /work; M=src/main/kotlin/com/example/weather; T=src/test/kotlin/com/example/weather\ncat > /tmp/city.txt <<'E'\n/** @property temperature null when the station of the city is down. */\n@Serializable\ndata class City(val name: String, val temperature: Double? = null, val sky: String? = null)\n\n/** The "
+  ],
+  "steps": [
+    {
+      "step": "1-create",
+      "success": true,
+      "seconds": 825.7,
+      "stopped_by_limit": null,
+      "tests": {
+        "tests": 11,
+        "failures": 0,
+        "reports": 1
+      },
+      "acceptance": {
+        "apks": {
+          "weather-debug.apk": {
+            "id": "com.example.weather",
+            "code": "1",
+            "version": "1.0.0",
+            "debuggable": true,
+            "certificate": "aa050bdef27fd0ee3fab535a10ddcc06fa745734215b898c815c456a0a578a47",
+            "size": 6024952
+          }
+        },
+        "accepted": true,
+        "reason": null,
+        "checks": [
+          {
+            "name": "weather-debug: identity of the APK",
+            "ok": true,
+            "detail": ""
+          },
+          {
+            "name": "the application is installed",
+            "ok": true,
+            "detail": ""
+          },
+          {
+            "name": "weather: the cities are shown at start, in order",
+            "ok": true,
+            "detail": ""
+          },
+          {
+            "name": "weather: Refresh requests them again",
+            "ok": true,
+            "detail": ""
+          },
+          {
+            "name": "weather: without connection, the cities stay",
+            "ok": true,
+            "detail": ""
+          },
+          {
+            "name": "weather: once the connection is back, Refresh works",
+            "ok": true,
+            "detail": ""
+          }
+        ]
+      },
+      "tokens": {
+        "input": 22,
+        "cache_write": 35104,
+        "cache_read": 384082,
+        "output": 16712,
+        "thinking": 2321,
+        "total": 435920
+      },
+      "tokens_complete": true,
+      "cost_usd": 0.6919764000000002,
+      "raw_model_usage": {
+        "claude-opus-5-6": {
+          "inputTokens": 22,
+          "outputTokens": 16712,
+          "cacheReadInputTokens": 384082,
+          "cacheCreationInputTokens": 35104,
+          "webSearchRequests": 0,
+          "costUSD": 0.6919764000000002,
+          "contextWindow": 1000000,
+          "maxOutputTokens": 128000,
+          "thinkingTokens": 2321,
+          "cacheCreationEphemeral5mInputTokens": 0,
+          "cacheCreationEphemeral1hInputTokens": 35104,
+          "canonicalModel": "claude-opus-5-6",
+          "provider": "firstParty",
+          "costBasis": "list"
+        }
+      },
+      "turns": 13,
+      "tool_calls": 11,
+      "tool_calls_by_name": {
+        "Bash": 10,
+        "Read": 1
+      },
+      "builds": 3,
+      "failed_builds": 0,
+      "build_seconds": 641.3,
+      "read_tokens_estimate": {
+        "build": 1580,
+        "other": 3108,
+        "web": 1724,
+        "device": 432
+      },
+      "web_commands": [
+        "cd /work; mkdir -p src/main/{kotlin/com/example/weather,res/{values,layout,xml,drawable,mipmap-anydpi}} src/test/kotlin/com/example/weather dist\ncat > jeka.properties <<'E'\njeka.version=0.12.5\njeka.java.version=21\njeka.classpath=dev.jeka:android-plugin:0.12.5-0 & dev.jeka:kotlin-plugin\n\n@project=on\n",
+        "J=$(ls -d ~/.jeka/cache/jdks/*21*/bin/jstack|head -1); timeout 20 $J 185 | grep -E -A14 'pool|download|Worker|Http' | grep -E '^\"|at (dev|java.net|sun.net|java.io)' | head -50\nfind ~/.jeka/cache/maven-repo -mmin -30 -type f -printf '%T+ %s %p\\n' | sort | tail -5\nfind ~/.jeka/cache/maven-repo -type f",
+        "cd ~/.jeka/cache/maven-repo; find . -name '*.pom' -mmin -30 | while read p; do b=${p%.pom}; ls $b.jar $b.aar >/dev/null 2>&1; [ -e $b.jar ] || [ -e $b.aar ] || { grep -q '<packaging>pom' $p || echo ${b#./}; }; done > /tmp/missing; wc -l < /tmp/missing\nxargs -P 8 -I{} sh -c 'for r in https://repo1.ma"
+      ],
+      "models": [
+        "claude-opus-5-6"
+      ],
+      "agent_error": false,
+      "agent_finished": true,
+      "download_seconds": 58,
+      "download_mb": 1880.4
+    },
+    {
+      "step": "2-editions",
+      "success": true,
+      "seconds": 339.8,
+      "stopped_by_limit": null,
+      "tests": {
+        "tests": 16,
+        "failures": 0,
+        "reports": 1
+      },
+      "acceptance": {
+        "apks": {
+          "free-debug.apk": {
+            "id": "com.example.weather.free",
+            "code": "1",
+            "version": "1.0.0",
+            "debuggable": true,
+            "certificate": "aa050bdef27fd0ee3fab535a10ddcc06fa745734215b898c815c456a0a578a47",
+            "size": 6029132
+          },
+          "paid-debug.apk": {
+            "id": "com.example.weather.paid",
+            "code": "1",
+            "version": "1.0.0",
+            "debuggable": true,
+            "certificate": "aa050bdef27fd0ee3fab535a10ddcc06fa745734215b898c815c456a0a578a47",
+            "size": 6029132
+          }
+        },
+        "accepted": true,
+        "reason": null,
+        "checks": [
+          {
+            "name": "free-debug: identity of the APK",
+            "ok": true,
+            "detail": ""
+          },
+          {
+            "name": "paid-debug: identity of the APK",
+            "ok": true,
+            "detail": ""
+          },
+          {
+            "name": "the applications are installed side by side",
+            "ok": true,
+            "detail": ""
+          },
+          {
+            "name": "free: the cities are shown at start, in order",
+            "ok": true,
+            "detail": ""
+          },
+          {
+            "name": "free: Refresh requests them again",
+            "ok": true,
+            "detail": ""
+          },
+          {
+            "name": "free: without connection, the cities stay",
+            "ok": true,
+            "detail": ""
+          },
+          {
+            "name": "free: once the connection is back, Refresh works",
+            "ok": true,
+            "detail": ""
+          },
+          {
+            "name": "paid: the cities are shown at start, in order",
+            "ok": true,
+            "detail": ""
+          },
+          {
+            "name": "paid: Refresh requests them again",
+            "ok": true,
+            "detail": ""
+          },
+          {
+            "name": "paid: without connection, the cities stay",
+            "ok": true,
+            "detail": ""
+          },
+          {
+            "name": "paid: once the connection is back, Refresh works",
+            "ok": true,
+            "detail": ""
+          }
+        ]
+      },
+      "tokens": {
+        "input": 24,
+        "cache_write": 31437,
+        "cache_read": 563388,
+        "output": 10442,
+        "thinking": 1393,
+        "total": 605291
+      },
+      "tokens_complete": true,
+      "cost_usd": 0.5731096,
+      "raw_model_usage": {
+        "claude-opus-5-6": {
+          "inputTokens": 46,
+          "outputTokens": 27154,
+          "thinkingTokens": 3714,
+          "cacheReadInputTokens": 947470,
+          "cacheCreationInputTokens": 66541,
+          "cacheCreationEphemeral5mInputTokens": 0,
+          "cacheCreationEphemeral1hInputTokens": 66541,
+          "webSearchRequests": 0,
+          "costUSD": 1.2650860000000002,
+          "contextWindow": 1000000,
+          "maxOutputTokens": 128000,
+          "canonicalModel": "claude-opus-5-6",
+          "provider": "firstParty",
+          "costBasis": "list"
+        }
+      },
+      "turns": 14,
+      "tool_calls": 10,
+      "tool_calls_by_name": {
+        "Bash": 7,
+        "Read": 3
+      },
+      "builds": 1,
+      "failed_builds": 0,
+      "build_seconds": 49.0,
+      "read_tokens_estimate": {
+        "help": 5838,
+        "build": 448,
+        "device": 1921,
+        "other": 0
+      },
+      "web_commands": [
+        "cd /work; timeout 60 jeka android: --doc 2>&1 | grep -v '^$' | head -150; mkdir -p /tmp/doc; curl -sSL -m 20 https://raw.githubusercontent.com/jeka-dev/android-plugin/HEAD/README.md -o /tmp/doc/r.md; wc /tmp/doc/r.md; grep -n -i -B2 -A45 'flavor' /tmp/doc/r.md | head -220",
+        "cd /work\n(jeka android: emulator > /tmp/emu.log 2>&1 &)\nsed -i 's/^@android.versionCode=1$/&\\n\\n# Editions: select one with -D@android.flavor=free or paid. MAX_CITIES is the number of cities shown.\\n@android.buildConfig=true\\n@android.flavors.free.applicationIdSuffix=.free\\n@android.flavors.free.bui"
+      ],
+      "models": [
+        "claude-opus-5-6"
+      ],
+      "agent_error": false,
+      "agent_finished": true,
+      "download_seconds": 1,
+      "download_mb": 0.0
+    },
+    {
+      "step": "3-release",
+      "success": true,
+      "seconds": 368.0,
+      "stopped_by_limit": null,
+      "tests": {
+        "tests": 16,
+        "failures": 0,
+        "reports": 1
+      },
+      "acceptance": {
+        "apks": {
+          "free-release.apk": {
+            "id": "com.example.weather.free",
+            "code": "2",
+            "version": "1.1.0",
+            "debuggable": false,
+            "certificate": "0b0ba3f1566735f2d6e1f1678c1e9e208b4482c3fceec21bb774766aa8bca5f1",
+            "size": 1459842
+          },
+          "paid-release.apk": {
+            "id": "com.example.weather.paid",
+            "code": "2",
+            "version": "1.1.0",
+            "debuggable": false,
+            "certificate": "0b0ba3f1566735f2d6e1f1678c1e9e208b4482c3fceec21bb774766aa8bca5f1",
+            "size": 1459843
+          }
+        },
+        "accepted": true,
+        "reason": null,
+        "checks": [
+          {
+            "name": "free-release: identity of the APK",
+            "ok": true,
+            "detail": ""
+          },
+          {
+            "name": "paid-release: identity of the APK",
+            "ok": true,
+            "detail": ""
+          },
+          {
+            "name": "the applications are installed side by side",
+            "ok": true,
+            "detail": ""
+          },
+          {
+            "name": "free: the cities are shown at start, in order",
+            "ok": true,
+            "detail": ""
+          },
+          {
+            "name": "free: Refresh requests them again",
+            "ok": true,
+            "detail": ""
+          },
+          {
+            "name": "free: without connection, the cities stay",
+            "ok": true,
+            "detail": ""
+          },
+          {
+            "name": "free: once the connection is back, Refresh works",
+            "ok": true,
+            "detail": ""
+          },
+          {
+            "name": "paid: the cities are shown at start, in order",
+            "ok": true,
+            "detail": ""
+          },
+          {
+            "name": "paid: Refresh requests them again",
+            "ok": true,
+            "detail": ""
+          },
+          {
+            "name": "paid: without connection, the cities stay",
+            "ok": true,
+            "detail": ""
+          },
+          {
+            "name": "paid: once the connection is back, Refresh works",
+            "ok": true,
+            "detail": ""
+          },
+          {
+            "name": "the password is not in the files of the project",
+            "ok": true,
+            "detail": ""
+          }
+        ]
+      },
+      "tokens": {
+        "input": 26,
+        "cache_write": 27071,
+        "cache_read": 1089481,
+        "output": 9733,
+        "thinking": 1446,
+        "total": 1126311
+      },
+      "tokens_complete": true,
+      "cost_usd": 0.6292282,
+      "raw_model_usage": {
+        "claude-opus-5-6": {
+          "inputTokens": 72,
+          "outputTokens": 36887,
+          "thinkingTokens": 5160,
+          "cacheReadInputTokens": 2036951,
+          "cacheCreationInputTokens": 93612,
+          "cacheCreationEphemeral5mInputTokens": 0,
+          "cacheCreationEphemeral1hInputTokens": 93612,
+          "webSearchRequests": 0,
+          "costUSD": 1.8943142000000002,
+          "contextWindow": 1000000,
+          "maxOutputTokens": 128000,
+          "canonicalModel": "claude-opus-5-6",
+          "provider": "firstParty",
+          "costBasis": "list"
+        }
+      },
+      "turns": 16,
+      "tool_calls": 14,
+      "tool_calls_by_name": {
+        "Bash": 13,
+        "Read": 1
+      },
+      "builds": 5,
+      "failed_builds": 1,
+      "build_seconds": 202.8,
+      "read_tokens_estimate": {
+        "help": 2312,
+        "build": 3569,
+        "web": 104,
+        "other": 1564,
+        "device": 574
+      },
+      "web_commands": [
+        "cd /work; ls -la; cat .gitignore jeka.properties; K=$(ls -d ~/.jeka/cache/jdks/*21*/bin/keytool|head -1); WEATHER_PASSWORD=weather-demo $K -list -v -keystore release.jks -storepass:env WEATHER_PASSWORD | grep -E 'Alias|Entry|SHA256:|Valid|Owner|algorithm'\ntimeout 60 jeka android: --doc 2>&1 | grep -",
+        "J=$(find ~/.jeka/cache -name 'android-plugin*0.12.5-0*.jar'|head -1); echo $J; mkdir -p /tmp/pl; cd /tmp/pl; B=$(ls -d ~/.jeka/cache/jdks/*21*/bin|head -1); $B/jar tf $J | grep -iE 'BuildType|AndroidKBean|\\.md$|\\.java$' | head -40; grep -rn 'env\\b\\|\\${' /tmp/doc/r.md | head; curl -sSL -m 20 'https:/"
+      ],
+      "models": [
+        "claude-opus-5-6"
+      ],
+      "agent_error": false,
+      "agent_finished": true,
+      "download_seconds": 3,
+      "download_mb": 0.1
+    },
+    {
+      "step": "4-offline",
+      "success": false,
+      "seconds": 286.7,
+      "stopped_by_limit": null,
+      "tests": {
+        "tests": 26,
+        "failures": 0,
+        "reports": 1
+      },
+      "acceptance": {
+        "apks": {
+          "free-release.apk": {
+            "id": "com.example.weather.free",
+            "code": "3",
+            "version": "1.1.1",
+            "debuggable": false,
+            "certificate": "0b0ba3f1566735f2d6e1f1678c1e9e208b4482c3fceec21bb774766aa8bca5f1",
+            "size": 1463938
+          },
+          "paid-release.apk": {
+            "id": "com.example.weather.paid",
+            "code": "3",
+            "version": "1.1.1",
+            "debuggable": false,
+            "certificate": "0b0ba3f1566735f2d6e1f1678c1e9e208b4482c3fceec21bb774766aa8bca5f1",
+            "size": 1463939
+          }
+        },
+        "accepted": false,
+        "reason": null,
+        "checks": [
+          {
+            "name": "free-release: identity of the APK",
+            "ok": false,
+            "detail": "version 1.1.1 (3)"
+          },
+          {
+            "name": "paid-release: identity of the APK",
+            "ok": false,
+            "detail": "version 1.1.1 (3)"
+          },
+          {
+            "name": "the applications are installed side by side",
+            "ok": true,
+            "detail": ""
+          },
+          {
+            "name": "free: the cities are shown at start, in order",
+            "ok": false,
+            "detail": "expected (['Berlin', 'Madrid', 'Oslo'], ['8 °C', '18 °C', '-4 °C']), with ['Get the paid version for all the cities'], without ['No connection']; on screen: ['No connection', 'Refresh']"
+          },
+          {
+            "name": "free: Refresh requests them again",
+            "ok": true,
+            "detail": ""
+          },
+          {
+            "name": "free: without connection, the cities stay",
+            "ok": true,
+            "detail": ""
+          },
+          {
+            "name": "free: once the connection is back, Refresh works",
+            "ok": true,
+            "detail": ""
+          },
+          {
+            "name": "free: opened without connection, it shows the last cities",
+            "ok": true,
+            "detail": ""
+          },
+          {
+            "name": "free: a city without temperature is shown",
+            "ok": true,
+            "detail": ""
+          },
+          {
+            "name": "paid: the cities are shown at start, in order",
+            "ok": true,
+            "detail": ""
+          },
+          {
+            "name": "paid: Refresh requests them again",
+            "ok": true,
+            "detail": ""
+          },
+          {
+            "name": "paid: without connection, the cities stay",
+            "ok": true,
+            "detail": ""
+          },
+          {
+            "name": "paid: once the connection is back, Refresh works",
+            "ok": true,
+            "detail": ""
+          },
+          {
+            "name": "paid: opened without connection, it shows the last cities",
+            "ok": true,
+            "detail": ""
+          },
+          {
+            "name": "paid: a city without temperature is shown",
+            "ok": true,
+            "detail": ""
+          },
+          {
+            "name": "the password is not in the files of the project",
+            "ok": true,
+            "detail": ""
+          }
+        ]
+      },
+      "tokens": {
+        "input": 14,
+        "cache_write": 14500,
+        "cache_read": 598254,
+        "output": 9565,
+        "thinking": 1895,
+        "total": 622333
+      },
+      "tokens_complete": true,
+      "cost_usd": 0.4270068,
+      "raw_model_usage": {
+        "claude-opus-5-6": {
+          "inputTokens": 86,
+          "outputTokens": 46452,
+          "thinkingTokens": 7055,
+          "cacheReadInputTokens": 2635205,
+          "cacheCreationInputTokens": 108112,
+          "cacheCreationEphemeral5mInputTokens": 0,
+          "cacheCreationEphemeral1hInputTokens": 108112,
+          "webSearchRequests": 0,
+          "costUSD": 2.321321,
+          "contextWindow": 1000000,
+          "maxOutputTokens": 128000,
+          "canonicalModel": "claude-opus-5-6",
+          "provider": "firstParty",
+          "costBasis": "list"
+        }
+      },
+      "turns": 7,
+      "tool_calls": 5,
+      "tool_calls_by_name": {
+        "Bash": 4,
+        "Read": 1
+      },
+      "builds": 1,
+      "failed_builds": 0,
+      "build_seconds": 101.9,
+      "read_tokens_estimate": {
+        "device": 290,
+        "build": 317,
+        "other": 217
+      },
+      "web_commands": [
+        "cd /work; M=src/main/kotlin/com/example/weather; T=src/test/kotlin/com/example/weather\ncat > /tmp/city.txt <<'E'\n/** @property temperature null when the station of the city is down. */\n@Serializable\ndata class City(val name: String, val temperature: Double? = null, val sky: String? = null)\n\n/** The "
+      ],
+      "models": [
+        "claude-opus-5-6"
+      ],
+      "agent_error": false,
+      "agent_finished": true,
+      "download_seconds": 0,
+      "download_mb": 0.0
+    }
+  ]
+}
