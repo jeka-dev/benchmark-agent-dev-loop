@@ -12,56 +12,49 @@ Median (min – max) over the **successful** runs. A run succeeds when, after ev
 
 | | JeKa | Gradle |
 |---|---:|---:|
-| Successful runs | 0 / 5 | 0 / 5 |
+| Successful runs | 3 / 5 | 4 / 5 |
 | Stopped by the limit | 0 | 0 |
-| Total tokens | n/a | n/a |
-| Input tokens, not cached | n/a | n/a |
-| Cache write tokens | n/a | n/a |
-| Cache read tokens | n/a | n/a |
-| Output tokens, thinking included | n/a | n/a |
-| Thinking tokens | n/a | n/a |
-| Time, end to end (s) | n/a | n/a |
-| of which build commands (s) | n/a | n/a |
-| of which downloading (s) | n/a | n/a |
-| Cost at API prices (USD) | n/a | n/a |
-| Turns | n/a | n/a |
-| Tool calls | n/a | n/a |
-| Builds | n/a | n/a |
-| Failed builds | n/a | n/a |
-| Read from build output (tokens, estimate) | n/a | n/a |
-| Read from tool help (tokens, estimate) | n/a | n/a |
-| Read from the web (tokens, estimate) | n/a | n/a |
+| Total tokens | 2,419,508 (2,146,203 – 2,521,142) | 1,544,029 (1,223,902 – 1,707,430) |
+| Input tokens, not cached | 74 (70 – 84) | 57 (50 – 68) |
+| Cache write tokens | 88,677 (87,849 – 98,253) | 70,488 (58,328 – 72,884) |
+| Cache read tokens | 2,271,772 (2,015,309 – 2,387,334) | 1,433,434 (1,126,993 – 1,593,766) |
+| Output tokens, thinking included | 45,047 (42,975 – 49,409) | 39,760 (37,480 – 42,344) |
+| Thinking tokens | 7,158 (6,348 – 8,079) | 7,701 (7,121 – 8,090) |
+| Time, end to end (s) | 2,054 (1,551 – 2,488) | 1,204 (1,005 – 1,398) |
+| of which build commands (s) | 758 (667 – 1,124) | 519 (495 – 710) |
+| of which downloading (s) | 109 (94 – 114) | 48 (38 – 54) |
+| Cost at API prices (USD) | 2.09 (1.97 – 2.23) | 1.64 (1.46 – 1.74) |
+| Turns | 39 (34 – 46) | 36 (27 – 42) |
+| Tool calls | 32 (28 – 39) | 28 (23 – 38) |
+| Builds | 13 (12 – 14) | 10 (7 – 11) |
+| Failed builds | 1 (1 – 4) | 2 (1 – 2) |
+| Read from build output (tokens, estimate) | 11,227 (6,662 – 13,976) | 4,578 (3,822 – 6,220) |
+| Read from tool help (tokens, estimate) | 7,348 (1,063 – 7,424) | 1,160 (754 – 1,297) |
+| Read from the web (tokens, estimate) | 0 (0 – 0) | 339 (248 – 2,894) |
 
 Cumulated after each step: does the learning cost of a tool pay off along the way?
 
 | After step | JeKa | Gradle |
 |---|---:|---:|
-| 1-create | n/a | n/a |
-| 2-editions | n/a | n/a |
-| 3-release | n/a | n/a |
-| 4-offline | n/a | n/a |
+| 1-create | $0.64, 289,954 tokens, 345 s | $0.65, 380,564 tokens, 376 s |
+| 2-editions | $1.11, 1,048,304 tokens, 1,009 s | $0.92, 594,591 tokens, 556 s |
+| 3-release | $1.67, 1,847,843 tokens, 1,502 s | $1.24, 1,055,459 tokens, 851 s |
+| 4-offline | $2.09, 2,419,508 tokens, 2,054 s | $1.64, 1,544,029 tokens, 1,204 s |
 
 Each step alone:
 
 | Step | JeKa | Gradle |
 |---|---:|---:|
-| 1-create | n/a | n/a |
-| 2-editions | n/a | n/a |
-| 3-release | n/a | n/a |
-| 4-offline | n/a | n/a |
+| 1-create | $0.64, 289,954 tokens, 345 s, 3 builds, 1 failed | $0.65, 380,564 tokens, 376 s, 4 builds, 2 failed |
+| 2-editions | $0.65, 751,628 tokens, 625 s, 2 builds, 0 failed | $0.28, 229,559 tokens, 169 s, 2 builds, 0 failed |
+| 3-release | $0.49, 771,551 tokens, 502 s, 6 builds, 1 failed | $0.25, 403,868 tokens, 250 s, 3 builds, 0 failed |
+| 4-offline | $0.41, 511,719 tokens, 552 s, 2 builds, 0 failed | $0.40, 483,376 tokens, 353 s, 2 builds, 0 failed |
 
 Failed runs:
 
-- jeka run 1, step 4-offline: free-release: identity of the APK, paid-release: identity of the APK
-- jeka run 2, step 4-offline: free-release: identity of the APK, paid-release: identity of the APK
-- jeka run 3, step 4-offline: free-release: identity of the APK, paid-release: identity of the APK, free: the cities are shown at start, in order
+- jeka run 3, step 4-offline: free: the cities are shown at start, in order
 - jeka run 4, step 1-create: weather: the cities are shown at start, in order
-- jeka run 5, step 4-offline: free-release: identity of the APK, paid-release: identity of the APK
 - gradle run 1, step 2-editions: free: the cities are shown at start, in order
-- gradle run 2, step 4-offline: free-release: identity of the APK, paid-release: identity of the APK
-- gradle run 3, step 4-offline: free-release: identity of the APK, paid-release: identity of the APK
-- gradle run 4, step 4-offline: free-release: identity of the APK, paid-release: identity of the APK
-- gradle run 5, step 4-offline: free-release: identity of the APK, paid-release: identity of the APK
 
 Runs to check by hand: a shell command names an outside URL, on a host that builds need:
 

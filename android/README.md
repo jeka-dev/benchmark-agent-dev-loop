@@ -3,8 +3,16 @@
 What does it cost an AI agent, in tokens and in time, to create an Android application and make it evolve, with JeKa and its
 [Android plugin](https://github.com/jeka-dev/android-plugin), and with Gradle and the Android Gradle plugin?
 
-**Status: no published result yet.** Two campaigns of five runs per tool are in `results`. In the last one, JeKa used fewer tokens
-than Gradle, with a guide whose example looks like the scenario: a second scenario is needed before drawing a conclusion.
+**Status: work in progress, no conclusion yet.** `results` has every campaign, also those that JeKa loses:
+
+| Campaign | Median tokens, JeKa / Gradle | |
+|---|---:|---|
+| `android-opus-5.6-medium` | 3.1 M / 1.9 M | notes, before `jeka android: guide` |
+| `android-opus-5.6-medium-guide` | 1.2 M / 1.9 M | notes, with a guide whose example looks like the scenario |
+| `weather-opus-5.6-medium` | 2.4 M / 1.5 M | weather, which the guide didn't cover |
+
+JeKa is improved after each campaign with what it shows, so a scenario used for that proves nothing more: the conclusion will
+come from scenarios written before the campaign, and run without changing JeKa afterwards.
 
 Same harness and same protocol as the [main benchmark](../README.md): naive agent, one session, same prompts, empty caches,
 closed network, external acceptance test. What differs is below.
@@ -61,10 +69,17 @@ the previous one, and checks that the notes are still there. `tests/test_android
     and Room, as the one of the first step: a usual pair, but it does help here. It doesn't name DataStore.
 - **Device commands** (`jeka android: run`, `adb`, `emulator`...) are not counted as builds, with either tool.
   - After `android-opus-5.6-medium-guide`: two JeKa commands run at once on the first use failed, for 5 agents out of 5 (jeka#746 too).
+  - After `weather-opus-5.6-medium`: default value of a property ([jeka#748](https://github.com/jeka-dev/jeka/pull/748)), all the
+    flavors in one command, network of the emulator, flavors and release in the guide
+    ([android-plugin#51](https://github.com/jeka-dev/android-plugin/pull/51)).
 - **Lint**: a release build with Gradle runs the fatal checks of Android Lint, a release build with JeKa doesn't (`jeka android: lint`
   does). Gradle does more there, which costs time, and may find mistakes. It matters in the weather scenario.
 - **Outages are not counted**: when a step fails while a repository refused the downloads of the machine (HTTP 429), or when the
   emulator of the acceptance test fails twice, or its Android system crashes, the run is dropped, listed in the report with its reason, and has to be run again.
+- **Corrected afterwards**: in `weather-opus-5.6-medium`, the acceptance test demanded version 1.1.0 after the bug reports, though
+  the prompt names none: the ten agents delivered 1.1.1, and failed. The results were computed again from the checks that had been
+  recorded. The three runs that still fail (two with JeKa, one with Gradle) do so on the first launch after the boot only, "No
+  connection": probably the emulator of the test, whose network was not waited for. It is since then.
 - Android Studio is not measured: its agent runs in the IDE, and can't be compared in the same conditions.
 - Shared runners vary in speed: compare tokens with confidence, times with caution.
 

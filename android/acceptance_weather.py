@@ -81,6 +81,12 @@ def files_with_password(app):
     return found
 
 
+def right_version(info, step):
+    """The version asked for, or a later one after the bug reports, which name none."""
+    numbers = [int(x) for x in re.findall(r"\d+", info["version"])]
+    return (info["version"], info["code"]) == ("1.1.0", "2") or step == 4 and int(info["code"]) >= 2 and numbers >= [1, 1, 0]
+
+
 def shown(cities):
     """Names and temperatures expected on screen for these cities, from top to bottom."""
     text = {None: "–"}
@@ -124,7 +130,7 @@ def run(ui, server, apks, infos, step, debug_sizes=None, leaks=(), patience=15):
             wrong = [] if i["id"] == package else [f"application id {i['id']}"]
             if release:
                 wrong += ["debuggable"] if i["debuggable"] else []
-                wrong += [] if (i["version"], i["code"]) == ("1.1.0", "2") else [f"version {i['version']} ({i['code']})"]
+                wrong += [] if right_version(i, step) else [f"version {i['version']} ({i['code']})"]
                 wrong += [] if i["certificate"] == CERTIFICATE else ["not signed with the key of release.jks"]
                 before = (debug_sizes or {}).get(package)
                 wrong += [f"not shrunk: {i['size']:,} bytes, {before:,} for the debug APK"] if before and i["size"] > before * .7 else []
