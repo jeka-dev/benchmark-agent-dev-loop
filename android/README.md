@@ -51,7 +51,7 @@ the previous one, and checks that the notes are still there. `tests/test_android
 - **What the first prompt tells**: with JeKa, the coordinate of the plugin and the command that prints its guide, since it is not
   released and no model knows it. With Gradle, where the SDK is. The rest is the same.
 - **JeKa was improved thanks to this benchmark, and Gradle got no such feedback.** JeKa and its plugin are built from commits
-  named `0.12.6` and `0.12.6-1` in the images, though these versions are not released. A campaign measures the version of its
+  named `0.12.5` and `0.12.5-0` in the images, though these versions are not released (`0.12.6` in the first campaigns). A campaign measures the version of its
   time: don't mix them.
   - Before the pilot: DataStore 1.1.7 failed in D8 ([jeka#742](https://github.com/jeka-dev/jeka/pull/742)).
   - After the pilot: short Kotlin errors ([jeka#743](https://github.com/jeka-dev/jeka/pull/743)).
