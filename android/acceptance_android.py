@@ -107,6 +107,26 @@ class Device:
     def installed(self):
         return f"package:{self.app}" in self.adb("shell", "pm", "list", "packages", self.app).split()
 
+    def clear(self):
+        """As just installed: no data, and no permission."""
+        self.adb("shell", "pm", "clear", self.app)
+
+    def allow_notifications(self):
+        self.adb("shell", "pm", "grant", self.app, "android.permission.POST_NOTIFICATIONS", check=False)  # fails if it asks for none
+
+    def language(self, tag):
+        self.adb("shell", "cmd", "locale", "set-app-locales", self.app, "--user", "0", "--locales", tag)
+        time.sleep(2)
+
+    def notifications(self):
+        """Title and text of the notifications that the application shows."""
+        found = []
+        for record in self.adb("shell", "dumpsys", "notification", "--noredact").split("NotificationRecord(")[1:]:
+            if f"pkg={self.app} " in record:
+                texts = [re.search(rf"android\.{key}=\w+ \((.*)\)", record) for key in ("title", "text")]
+                found.append(tuple(t[1] if t else "" for t in texts))
+        return found
+
     def launch(self):
         self.adb("shell", "monkey", "-p", self.app, "-c", "android.intent.category.LAUNCHER", "1")
         time.sleep(2)

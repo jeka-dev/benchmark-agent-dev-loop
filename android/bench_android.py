@@ -24,6 +24,7 @@ import uuid
 HERE = pathlib.Path(__file__).resolve().parent
 sys.path[:0] = [str(HERE), str(HERE.parent)]
 import acceptance_android as acceptance  # noqa: E402
+import acceptance_expenses as expenses  # noqa: E402
 import acceptance_weather as weather  # noqa: E402
 import bench  # noqa: E402
 
@@ -102,8 +103,18 @@ def accept_weather(app, out, step):
             **on_emulator(out, lambda device: weather.run(device, weather.Server(), paths, infos, step, debug, leaks))}
 
 
+def accept_expenses(app, out, step):
+    """Uses the applications of the step, from dist, on an emulator of the host."""
+    paths = {package: app / "dist" / f"{name}.apk" for package, name in expenses.APKS[step].items()}
+    missing = [f"dist/{p.name}" for p in paths.values() if not p.is_file()]
+    if missing:
+        return {"accepted": False, "reason": "missing: " + ", ".join(missing), "checks": []}
+    return on_emulator(out, lambda device: expenses.run(device, paths, step, expenses.missing_parts(app) if step >= 2 else []))
+
+
 # Files of each scenario: its prompts, its reference application, its acceptance test
-SCENARIOS = {"notes": ("scenario", "reference", accept_notes), "weather": ("scenario-weather", "reference-weather", accept_weather)}
+SCENARIOS = {"notes": ("scenario", "reference", accept_notes), "weather": ("scenario-weather", "reference-weather", accept_weather),
+             "expenses": ("scenario-expenses", "reference-expenses", accept_expenses)}
 
 
 def configure(scenario="notes"):
