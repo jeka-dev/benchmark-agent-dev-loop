@@ -92,6 +92,9 @@ the previous one, and checks that the notes are still there. `tests/test_android
   the prompt names none: the ten agents delivered 1.1.1, and failed. The results were computed again from the checks that had been
   recorded. The three runs that still fail (two with JeKa, one with Gradle) do so on the first launch after the boot only, "No
   connection": probably the emulator of the test, whose network was not waited for. It is since then.
+- **No background tasks**: from `expenses-opus-5.6-medium` on, the agent can't leave a command in the background (`&` still works). In
+  `weather-jeka-2`, an agent did it with the last build, and ended its turn: nobody wakes it up in this mode, and the APKs were the
+  old ones. The same for both tools.
 - Android Studio is not measured: its agent runs in the IDE, and can't be compared in the same conditions.
 - Shared runners vary in speed: compare tokens with confidence, times with caution.
 
