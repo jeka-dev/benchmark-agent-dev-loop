@@ -109,14 +109,17 @@ class Device:
 
     def clear(self):
         """As just installed: no data, and no permission."""
+        self.stop()
+        time.sleep(2)
         self.adb("shell", "pm", "clear", self.app)
+        time.sleep(4)  # started before the system is done, it stays on its splash screen
 
     def allow_notifications(self):
         self.adb("shell", "pm", "grant", self.app, "android.permission.POST_NOTIFICATIONS", check=False)  # fails if it asks for none
 
     def language(self, tag):
         self.adb("shell", "cmd", "locale", "set-app-locales", self.app, "--user", "0", "--locales", tag)
-        time.sleep(2)
+        time.sleep(4)
 
     def notifications(self):
         """Title and text of the notifications that the application shows."""
@@ -156,7 +159,8 @@ class Device:
             if "<hierarchy" in xml:
                 return nodes(xml[xml.index("<"):])
             time.sleep(2)
-        raise Unreadable("the screen could not be read")
+        focus = re.search(r"mCurrentFocus=(.*)", self.adb("shell", "dumpsys", "window", check=False))
+        raise Unreadable(f"the screen could not be read, focus: {focus and focus[1]}")
 
     def tap(self, node):
         self.adb("shell", "input", "tap", node.x, node.y)
