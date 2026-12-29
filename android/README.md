@@ -9,7 +9,9 @@ than Gradle, with a guide whose example looks like the scenario: a second scenar
 Same harness and same protocol as the [main benchmark](../README.md): naive agent, one session, same prompts, empty caches,
 closed network, external acceptance test. What differs is below.
 
-## Scenario
+## Scenarios
+
+### Notes, the default
 
 | Step | What it exercises |
 |---|---|
@@ -20,6 +22,21 @@ closed network, external acceptance test. What differs is below.
 
 The bug of the last step is a usual one of this kind of screen, not one that the harness plants: each agent writes its own
 code. An agent may have avoided it from the start.
+
+### Weather
+
+`--scenario weather`. It has nothing of the example shown by `jeka android: guide` (Compose, Room), which looks like the notes
+application: it tells whether the results hold on an application that no guide describes.
+
+| Step | What it exercises |
+|---|---|
+| [Create](scenario-weather/1-create.md) an application that shows the weather of cities | XML layouts, OkHttp, compiler plugin of kotlinx.serialization, network over HTTP |
+| Two [editions](scenario-weather/2-editions.md), free and paid | product flavors, installed side by side |
+| [Release](scenario-weather/3-release.md) of both | R8, resource shrinking, signing without the password in the project |
+| [Offline](scenario-weather/4-offline.md), two bug reports | emulator: reproduce, fix, check, on the release APKs |
+
+The [acceptance test](acceptance_weather.py) is the server too: it changes the temperatures, stops, starts again, and answers
+without a temperature. It also checks the id, the version, the signature and the size of the APKs.
 
 ## Success
 

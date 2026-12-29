@@ -8,6 +8,12 @@ on:
         description: Campaign name (the same name completes an existing campaign)
         required: true
         default: android-pilot
+      scenario:
+        description: Application to create
+        required: true
+        type: choice
+        options: [notes, weather]
+        default: notes
       runs:
         description: Runs per tool
         required: true
@@ -44,6 +50,7 @@ env:
   CAMPAIGN: ${{ inputs.campaign }}
   MODEL: ${{ inputs.model }}
   EFFORT: ${{ inputs.effort }}
+  SCENARIO: ${{ inputs.scenario }}
 
 jobs:
   plan:
@@ -57,7 +64,7 @@ jobs:
           RUNS: ${{ inputs.runs }}
           TOOLS: ${{ inputs.tools }}
         run: |
-          matrix=$(./android/bench_android.py plan --campaign "$CAMPAIGN" --runs "$RUNS" --tools $TOOLS)
+          matrix=$(./android/bench_android.py --scenario "$SCENARIO" plan --campaign "$CAMPAIGN" --runs "$RUNS" --tools $TOOLS)
           echo "matrix=$matrix" | tee -a "$GITHUB_OUTPUT"
 
   run:
@@ -83,7 +90,7 @@ jobs:
           CLAUDE_CODE_OAUTH_TOKEN: ${{ secrets.CLAUDE_CODE_OAUTH_TOKEN }}
           # one or the other: an API key would be billed instead of the subscription
           ANTHROPIC_API_KEY: ${{ !secrets.CLAUDE_CODE_OAUTH_TOKEN && secrets.ANTHROPIC_API_KEY || '' }}
-        run: ./android/bench_android.py --model "$MODEL" --effort "$EFFORT" run --campaign "$CAMPAIGN" --tools "$TOOL" --number "$NUMBER"
+        run: ./android/bench_android.py --scenario "$SCENARIO" --model "$MODEL" --effort "$EFFORT" run --campaign "$CAMPAIGN" --tools "$TOOL" --number "$NUMBER"
       - name: Pack the results
         if: always()
         run: tar czf run.tgz --exclude=app.apk --exclude=emulator.log "android/results/$CAMPAIGN"
@@ -110,7 +117,7 @@ jobs:
           for d in "android/results/$CAMPAIGN"/*/*/run-*; do
             [ -f "$d/result.json" ] || rm -rf "$d"
           done
-          ./android/bench_android.py report --campaign "$CAMPAIGN"
+          ./android/bench_android.py --scenario "$SCENARIO" report --campaign "$CAMPAIGN"
           cat "android/results/$CAMPAIGN/report.md" >> "$GITHUB_STEP_SUMMARY"
           git config user.name "github-actions[bot]"
           git config user.email "41898282+github-actions[bot]@users.noreply.github.com"

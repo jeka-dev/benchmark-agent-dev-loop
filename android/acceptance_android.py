@@ -28,7 +28,7 @@ class Device:
 
     def __init__(self, log):
         self.home = pathlib.Path(os.environ.get("ANDROID_HOME") or os.environ["ANDROID_SDK_ROOT"])
-        self.serial, self.log = "emulator-5580", log
+        self.serial, self.log, self.app = "emulator-5580", log, APP
         # avdmanager and the emulator don't agree on the default place when XDG_CONFIG_HOME is set, as on GitHub runners
         self.avds = pathlib.Path(tempfile.gettempdir(), "agentbench-avd")
         self.avds.mkdir(exist_ok=True)
@@ -86,30 +86,38 @@ class Device:
             raise RuntimeError(f"adb {' '.join(map(str, args[:3]))}: {(r.stderr or r.stdout).strip()[-500:]}")
         return r.stdout
 
+    def use(self, app):
+        """The application that the next calls are about."""
+        self.app = app
+
     def uninstall(self):
-        self.adb("uninstall", APP, check=False)
+        self.adb("uninstall", self.app, check=False)
+
+    def uninstall_all(self):
+        for line in self.adb("shell", "pm", "list", "packages", "com.example.").split():
+            self.adb("uninstall", line.removeprefix("package:"), check=False)
 
     def install(self, apk):
         self.adb("install", "-r", "-t", apk)
 
     def installed(self):
-        return f"package:{APP}" in self.adb("shell", "pm", "list", "packages", APP).split()
+        return f"package:{self.app}" in self.adb("shell", "pm", "list", "packages", self.app).split()
 
     def launch(self):
-        self.adb("shell", "monkey", "-p", APP, "-c", "android.intent.category.LAUNCHER", "1")
+        self.adb("shell", "monkey", "-p", self.app, "-c", "android.intent.category.LAUNCHER", "1")
         time.sleep(2)
 
     def stop(self):
-        self.adb("shell", "am", "force-stop", APP)
+        self.adb("shell", "am", "force-stop", self.app)
 
     def reclaim(self):
         """As Android does when it lacks memory: the process stops in the background, its saved state is kept."""
         self.adb("shell", "input", "keyevent", "KEYCODE_HOME")
         time.sleep(4)
-        before = self.adb("shell", "pidof", APP, check=False).strip()
-        self.adb("shell", "am", "kill", APP)
+        before = self.adb("shell", "pidof", self.app, check=False).strip()
+        self.adb("shell", "am", "kill", self.app)
         time.sleep(1)
-        if not before or self.adb("shell", "pidof", APP, check=False).strip() == before:
+        if not before or self.adb("shell", "pidof", self.app, check=False).strip() == before:
             raise RuntimeError("the process of the application could not be stopped in the background")
 
     def rotate(self, landscape):
