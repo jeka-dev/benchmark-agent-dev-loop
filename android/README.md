@@ -61,6 +61,8 @@ the previous one, and checks that the notes are still there. `tests/test_android
     and Room, as the one of the first step: a usual pair, but it does help here. It doesn't name DataStore.
 - **Device commands** (`jeka android: run`, `adb`, `emulator`...) are not counted as builds, with either tool.
   - After `android-opus-5.6-medium-guide`: two JeKa commands run at once on the first use failed, for 5 agents out of 5 (jeka#746 too).
+- **Lint**: a release build with Gradle runs the fatal checks of Android Lint, a release build with JeKa doesn't (`jeka android: lint`
+  does). Gradle does more there, which costs time, and may find mistakes. It matters in the weather scenario.
 - **Outages are not counted**: when a step fails while a repository refused the downloads of the machine (HTTP 429), or when the
   emulator of the acceptance test fails twice, or its Android system crashes, the run is dropped, listed in the report with its reason, and has to be run again.
 - Android Studio is not measured: its agent runs in the IDE, and can't be compared in the same conditions.
