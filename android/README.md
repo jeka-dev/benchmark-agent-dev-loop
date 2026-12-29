@@ -58,6 +58,22 @@ was changed for it before that run.
 | [French](scenario-expenses/3-french.md) | translated resources, in several modules |
 | [Budget](scenario-expenses/4-budget.md) | notification and its permission, checked on an emulator |
 
+### Bookmarks
+
+`--scenario bookmarks`, the confirmation. JeKa and its plugin were frozen in `config.json` by commit `25b87e0e`, before this scenario
+was written, and are not changed until its campaign is over.
+
+In the expenses campaign, the five Gradle agents wrote tests of the screens on an emulator, and no JeKa one did: part of the gap came
+from that. Here the prompts say which tests to provide, on the JVM and on an emulator, and the acceptance test counts those on an
+emulator.
+
+| Step | What it exercises |
+|---|---|
+| [Create](scenario-bookmarks/1-create.md) an application to keep bookmarks | Compose, storage, text shared by another application, instrumented tests |
+| [Search](scenario-bookmarks/2-search.md) | search and favorites, data kept by the update |
+| [Links](scenario-bookmarks/3-links.md) | deep link, an address saved once |
+| [Reports](scenario-bookmarks/4-reports.md) | three bug reports: rotation, share while open, undo |
+
 ## Success
 
 After each step, the unit tests of the agent pass, and the [acceptance test](acceptance_android.py) passes: it installs the APK
