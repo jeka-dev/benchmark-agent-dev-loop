@@ -65,8 +65,15 @@ class Device:
             self.adb("shell", "settings", "put", "system", "accelerometer_rotation", "0")
             self.adb("shell", "settings", "put", "global", "hide_error_dialogs", "1")  # "System UI isn't responding"
             self.adb("shell", "wm", "dismiss-keyguard")
-            for _ in range(60):  # comes some seconds after the boot: an application started before would tell it has no connection
-                if re.search(r"Active default network: \d+", self.adb("shell", "dumpsys", "connectivity", check=False)):
+            # The network comes some seconds after the boot, and the default one can then change from the mobile network to the Wi-Fi: an
+            # application started at that moment would tell it has no connection
+            steady = 0
+            for _ in range(90):
+                state = self.adb("shell", "dumpsys", "connectivity", check=False)
+                default = re.search(r"Active default network: (\d+)", state)
+                wifi = default and re.search(rf"NetworkAgentInfo\{{network\{{{default[1]}\}}[^\n]*?ni\{{WIFI", state)
+                steady = steady + 1 if wifi else 0
+                if steady >= 5:
                     return self
                 time.sleep(1)
             raise RuntimeError("the emulator of the acceptance test has no network")
