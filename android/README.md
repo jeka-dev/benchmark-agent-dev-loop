@@ -46,6 +46,18 @@ application: it tells whether the results hold on an application that no guide d
 The [acceptance test](acceptance_weather.py) is the server too: it changes the temperatures, stops, starts again, and answers
 without a temperature. It also checks the id, the version, the signature and the size of the APKs.
 
+### Expenses
+
+`--scenario expenses`. Written before its first run, while JeKa and its guide were being fixed for the weather one. Nothing in them
+was changed for it before that run.
+
+| Step | What it exercises |
+|---|---|
+| [Create](scenario-expenses/1-create.md) an application to track expenses | Compose, storage at the choice of the agent |
+| [Split](scenario-expenses/2-split.md) | a shared library module, and a second application |
+| [French](scenario-expenses/3-french.md) | translated resources, in several modules |
+| [Budget](scenario-expenses/4-budget.md) | notification and its permission, checked on an emulator |
+
 ## Success
 
 After each step, the unit tests of the agent pass, and the [acceptance test](acceptance_android.py) passes: it installs the APK
