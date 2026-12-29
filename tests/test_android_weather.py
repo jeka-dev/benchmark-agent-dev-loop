@@ -116,6 +116,13 @@ class Acceptance(unittest.TestCase):
         for wrong in ({"id": "com.example.other"}, {"debuggable": True}, {"version": "1.0"}, {"certificate": None}, {"size": 900}):
             self.assertIn("identity of the APK", failed(**wrong), wrong)
 
+    def test_version_after_the_bug_reports(self):
+        for version, code in (("1.1.0", "2"), ("1.1.1", "3"), ("1.2", "10"), ("1.1.0", "3")):
+            self.assertEqual("", failed(version=version, code=code), version)
+        self.assertIn("identity", failed(step=3, version="1.1.1", code="3"))
+        self.assertIn("identity", failed(version="1.0.9", code="3"))
+        self.assertIn("identity", failed(version="1.1.1", code="1"))
+
     def test_password(self):
         self.assertIn("password", failed(leaks=["build.gradle.kts"]))
         with tempfile.TemporaryDirectory() as d:

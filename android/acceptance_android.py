@@ -65,7 +65,11 @@ class Device:
             self.adb("shell", "settings", "put", "system", "accelerometer_rotation", "0")
             self.adb("shell", "settings", "put", "global", "hide_error_dialogs", "1")  # "System UI isn't responding"
             self.adb("shell", "wm", "dismiss-keyguard")
-            return self
+            for _ in range(60):  # comes some seconds after the boot: an application started before would tell it has no connection
+                if re.search(r"Active default network: \d+", self.adb("shell", "dumpsys", "connectivity", check=False)):
+                    return self
+                time.sleep(1)
+            raise RuntimeError("the emulator of the acceptance test has no network")
         except BaseException:
             self.__exit__()
             raise
