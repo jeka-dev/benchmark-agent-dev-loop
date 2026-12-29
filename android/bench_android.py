@@ -1,10 +1,12 @@
 #!/usr/bin/env python3
-"""Android benchmark: an agent creates then evolves a notes application (Compose, Room) with JeKa and Gradle.
+"""Android benchmark: an agent creates then evolves an application with JeKa and Gradle.
 
   bench_android.py build                     build the Docker images
   bench_android.py smoke                     build and test the reference application with each tool, without any agent
   bench_android.py run    --campaign NAME    run what is missing in the campaign
   bench_android.py report --campaign NAME    write report.md and runs.csv
+
+`--scenario`, before the command: notes (Compose, Room), the default, or weather (XML views, network, editions, R8).
 
 Uses the harness of ../bench.py. Needs also /dev/kvm, and ANDROID_HOME with the emulator and the system image of the acceptance test.
 """
@@ -22,6 +24,7 @@ import uuid
 HERE = pathlib.Path(__file__).resolve().parent
 sys.path[:0] = [str(HERE), str(HERE.parent)]
 import acceptance_android as acceptance  # noqa: E402
+import acceptance_weather as weather  # noqa: E402
 import bench  # noqa: E402
 
 TOOLS = ("jeka", "gradle")
@@ -51,34 +54,64 @@ def only_device(words):
     return args[:1] == ["android:"] and all(a in DEVICE_COMMANDS for a in args[1:] if a != "android:") and len(args) > 1
 
 
-def accept(app, out, step):
+def on_emulator(out, check):
+    """Runs the checks on an emulator of the host. A failure of the emulator says nothing about the application: they are run
+    again, then the run stops, and is not counted."""
+    for attempt in (1, 2):
+        try:
+            with acceptance.Device(out / "emulator.log") as device:
+                checks = check(device)
+                log = device.adb("logcat", "-d", "-b", "crash", check=False)
+                (out / "app-log.txt").write_text(log, encoding="utf-8")
+            if acceptance.SYSTEM_CRASH in log and not all(c["ok"] for c in checks):
+                raise acceptance.Unreadable("the Android system of the emulator crashed")
+            return {"accepted": all(c["ok"] for c in checks), "reason": None, "checks": checks}
+        except (acceptance.Unreadable, RuntimeError, OSError, subprocess.SubprocessError) as e:
+            if attempt == 2:
+                return {"accepted": False, "reason": None, "checks": [],
+                        "infrastructure": f"the emulator of the acceptance test failed twice ({(str(e).splitlines() or [repr(e)])[0]})"}
+
+
+def accept_notes(app, out, step):
     """Installs the APK on an emulator of the host, and uses it."""
     found = acceptance.apks(app)
     if not found:
         return {"accepted": False, "reason": "no debug APK", "checks": []}
     apk = out / "app.apk"  # not committed: the next step installs its own over it
     shutil.copy(found[0], apk)
-    result = {"apk": str(found[0].relative_to(app)), "apk_bytes": apk.stat().st_size}
     before = out.parent / bench.STEPS[step - 2] / "app.apk" if step > 1 else None
-    # A failure of the emulator says nothing about the application: tried again, then the run stops, and is not recorded.
-    for attempt in (1, 2):
-        try:
-            with acceptance.Device(out / "emulator.log") as device:
-                checks = acceptance.run(device, apk, step, before if before and before.exists() else None)
-                log = device.adb("logcat", "-d", "-b", "crash", check=False)
-                (out / "app-log.txt").write_text(log, encoding="utf-8")
-            if acceptance.SYSTEM_CRASH in log and not all(c["ok"] for c in checks):
-                raise acceptance.Unreadable("the Android system of the emulator crashed")
-            return {**result, "accepted": all(c["ok"] for c in checks), "reason": None, "checks": checks}
-        except (acceptance.Unreadable, RuntimeError, OSError, subprocess.SubprocessError) as e:
-            if attempt == 2:
-                return {**result, "accepted": False, "reason": None, "checks": [],
-                        "infrastructure": f"the emulator of the acceptance test failed twice ({str(e).splitlines()[0]})"}
+    return {"apk": str(found[0].relative_to(app)), "apk_bytes": apk.stat().st_size,
+            **on_emulator(out, lambda device: acceptance.run(device, apk, step, before if before and before.exists() else None))}
 
 
-def configure():
+def accept_weather(app, out, step):
+    """Checks the APKs of the step in dist, then uses them on an emulator of the host, with a server that can be stopped."""
+    paths = {package: app / "dist" / f"{name}.apk" for name, package, _ in weather.APKS[step]}
+    missing = [f"dist/{p.name}" for p in paths.values() if not p.is_file()]
+    if missing:
+        return {"accepted": False, "reason": "missing: " + ", ".join(missing), "checks": []}
+    sdk = pathlib.Path(os.environ.get("ANDROID_HOME") or os.environ["ANDROID_SDK_ROOT"])
+    try:
+        infos = {package: weather.describe(sdk, p) for package, p in paths.items()}
+    except (subprocess.CalledProcessError, TypeError) as e:
+        return {"accepted": False, "reason": f"not a valid APK: {e}", "checks": []}
+    debug = {package: p.stat().st_size for package, p in ((weather.FREE, app / "dist/free-debug.apk"), (weather.PAID, app / "dist/paid-debug.apk"))
+             if p.is_file()}
+    leaks = weather.files_with_password(app)
+    return {"apks": {p.name: infos[package] for package, p in paths.items()},
+            **on_emulator(out, lambda device: weather.run(device, weather.Server(), paths, infos, step, debug, leaks))}
+
+
+# Files of each scenario: its prompts, its reference application, its acceptance test
+SCENARIOS = {"notes": ("scenario", "reference", accept_notes), "weather": ("scenario-weather", "reference-weather", accept_weather)}
+
+
+def configure(scenario="notes"):
     """Makes the harness run this scenario."""
-    bench.SCENARIO, bench.RESULTS, bench.PREFIX = HERE / "scenario", HERE / "results", "agentbench-android"
+    global REFERENCE
+    prompts, reference, accept = SCENARIOS[scenario]
+    REFERENCE = HERE / reference
+    bench.SCENARIO, bench.RESULTS, bench.PREFIX = HERE / prompts, HERE / "results", "agentbench-android"
     bench.STEPS = [p.stem for p in sorted(bench.SCENARIO.glob("[0-9]-*.md"))]
     bench.RUN_OPTIONS = ["--device", "/dev/kvm"]
     bench.accept, bench.classify = accept, classify
@@ -115,7 +148,7 @@ SMOKE = {
 }
 
 
-def smoke(cfg, tools):
+def smoke(cfg, tools, scenario):
     """The reference application with each tool, through the closed network: build, tests, emulator in the container, acceptance."""
     failed = []
     for tool in tools:
@@ -127,10 +160,13 @@ def smoke(cfg, tools):
             hosts = [a for h in cfg["allowed_hosts"] for a in ("--add-host", f"{h}:{ip}")]
             bench.docker("run", "-d", "--init", "--name", box, "--network", net, *bench.RUN_OPTIONS, *hosts, bench.image(tool),
                          "sleep", "infinity")
-            bench.supply(box, "/work", HERE / "reference/app")
-            bench.supply(box, "/work", HERE / "reference" / tool)
+            bench.supply(box, "/work", REFERENCE / "app")
+            bench.supply(box, "/work", REFERENCE / tool)
+            commands = (SMOKE[tool] if scenario == "notes" else "bash build.sh").replace(
+                "PLUGIN_VERSION", cfg["tools"][tool].get("plugin_version", ""))
+            bench.supply(box, "/work", bench.SCENARIO / "files/3-release")
             script = "set -e; if curl -s -m 5 -o /dev/null https://jeka.dev; then echo The web is not closed; exit 9; fi; claude --version; "
-            r = subprocess.run(["docker", "exec", box, "bash", "-c", script + SMOKE[tool].replace("PLUGIN_VERSION", cfg["tools"][tool].get("plugin_version", ""))], stdout=subprocess.PIPE,
+            r = subprocess.run(["docker", "exec", box, "bash", "-c", script + commands], stdout=subprocess.PIPE,
                                stderr=subprocess.STDOUT, text=True, errors="replace")
             problems = [f"exit code {r.returncode}:\n{r.stdout[-6000:]}"] if r.returncode else []
             app = out / "app"
@@ -142,7 +178,7 @@ def smoke(cfg, tools):
             step_dir = out / bench.STEPS[-1]
             step_dir.mkdir()
             try:
-                acc = accept(app, step_dir, len(bench.STEPS))
+                acc = bench.accept(app, step_dir, len(bench.STEPS))
             except (RuntimeError, OSError, subprocess.SubprocessError) as e:
                 acc = {"accepted": False, "reason": repr(e), "checks": []}
             if not acc["accepted"]:
@@ -165,6 +201,7 @@ def main():
     ap = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
     ap.add_argument("--model")
     ap.add_argument("--effort")
+    ap.add_argument("--scenario", choices=SCENARIOS, default="notes")
     sub = ap.add_subparsers(dest="cmd", required=True)
     for name in ("build", "smoke", "run", "plan", "report"):
         p = sub.add_parser(name)
@@ -179,8 +216,8 @@ def main():
         sys.exit("Campaign name: letters, digits, '.', '_' and '-' only.")
     cfg = json.loads((HERE / "config.json").read_text(encoding="utf-8"))
     cfg["model"], cfg["effort"] = args.model or cfg["model"], args.effort or cfg["effort"]
-    configure()
-    {"build": lambda: build(cfg, args.tools), "smoke": lambda: smoke(cfg, args.tools), "run": lambda: bench.run(cfg, args),
+    configure(args.scenario)
+    {"build": lambda: build(cfg, args.tools), "smoke": lambda: smoke(cfg, args.tools, args.scenario), "run": lambda: bench.run(cfg, args),
      "plan": lambda: bench.print_plan(cfg, args), "report": lambda: bench.report(cfg, args)}[args.cmd]()
 
 

@@ -17,10 +17,11 @@ jobs:
       fail-fast: false
       matrix:
         tool: [jeka, gradle]
+        scenario: [notes, weather]
     steps:
       - uses: actions/checkout@v7
       - run: python3 -m unittest discover tests
       - name: Emulator of the acceptance test
         run: ./android/setup_runner.sh
       - run: ./android/bench_android.py build --tools ${{ matrix.tool }}
-      - run: ./android/bench_android.py smoke --tools ${{ matrix.tool }}
+      - run: ./android/bench_android.py --scenario ${{ matrix.scenario }} smoke --tools ${{ matrix.tool }}
