@@ -97,6 +97,34 @@ before this scenario was written.
 | [Import](scenario-flashcards/3-import.md) | text shared by another application |
 | [Reports](scenario-flashcards/4-reports.md) | three bug reports, which may not be real: rotation, share while open, import done twice |
 
+## Build times of a large application
+
+The applications of the scenarios have a few Kotlin files. [`large_app.py`](large_app.py) generates one of 400 files (13,500 lines, one
+module, Compose, 33 test classes), and [`build_times.py`](build_times.py) times its builds, tests and APK, with both tools on the same
+machine (4 cores), without any agent. Median of 3 builds, in seconds, on 30 December 2026:
+
+| Change since the last build | JeKa | JeKa, not incremental | Gradle | Gradle, daemon stopped |
+|---|---:|---:|---:|---:|
+| First build, downloads included | 116.0 |  | 118.1 |  |
+| Clean build | 39.0 | 39.2 | 28.5 |  |
+| Nothing changed | 1.5 | 1.5 | 1.0 |  |
+| Body of a function | 14.0 | 36.6 | 3.4 | 19.5 |
+| A screen | 14.2 | 36.0 | 2.9 |  |
+| Field added to a class, used by a few files | 15.9 | 36.4 | 3.4 |  |
+| Field added to a class, used everywhere | 38.9 | 36.7 | 13.2 |  |
+| A unit test | 6.5 | 7.5 | 1.9 |  |
+| Compilation error | 3.4 | 13.1 | 1.2 |  |
+| Error corrected | 2.9 | 27.3 | 0.9 |  |
+
+- **Gradle is faster at every build after the first one**: its daemon stays in memory, with a warm compiler. JeKa has none, on purpose.
+  When the daemon of Gradle is stopped, as in a CI, JeKa is faster after a change in one file.
+- Gradle has its configuration cache, its build cache and its parallel mode on. JeKa has its default settings.
+- "Not incremental" is JeKa before [jeka#754](https://github.com/jeka-dev/jeka/pull/754). The classes of its incremental builds are
+  those of a clean build.
+- This measure found that JeKa failed to build an application of this size, short of room for compiled code
+  ([jeka#755](https://github.com/jeka-dev/jeka/pull/755)). It is fixed in the version measured here.
+- The code is generated: more regular than a real application.
+
 ## Success
 
 After each step, the unit tests of the agent pass, and the [acceptance test](acceptance_android.py) passes: it installs the APK
