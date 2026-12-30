@@ -114,6 +114,9 @@ class Device:
     def installed(self):
         return f"package:{self.app}" in self.adb("shell", "pm", "list", "packages", self.app).split()
 
+    def back(self):
+        self.adb("shell", "input", "keyevent", "BACK")
+
     def share(self, text, subject=None):
         """What the share sheet of another application sends, to the application itself."""
         extras = ["--es", "android.intent.extra.TEXT", f"'{text}'"] + (["--es", "android.intent.extra.SUBJECT", f"'{subject}'"] if subject else [])
