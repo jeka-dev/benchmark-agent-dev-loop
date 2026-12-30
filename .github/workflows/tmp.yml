@@ -1,0 +1,15 @@
+name: Temporary dex timing
+on: {push: {branches: [tmp-dex]}}
+permissions: {contents: read}
+jobs:
+  d:
+    runs-on: ubuntu-latest
+    timeout-minutes: 50
+    strategy: {fail-fast: false, matrix: {tool: [jeka]}}
+    steps:
+      - uses: actions/checkout@v7
+      - run: ./android/bench_android.py build --tools ${{ matrix.tool }} > /tmp/build.log 2>&1 || (tail -50 /tmp/build.log; exit 1)
+      - run: |
+          img=$(docker images --format '{{.Repository}}:{{.Tag}}' | grep ${{ matrix.tool }} | head -1); echo "$img"
+          mkdir /tmp/w; cp -r android/reference-bookmarks/app/. android/reference-bookmarks/${{ matrix.tool }}/. /tmp/w/; cp t.sh X.java /tmp/w/; chmod -R a+rwX /tmp/w
+          docker run --rm --entrypoint bash -v /tmp/w:/work -w /work "$img" t.sh
