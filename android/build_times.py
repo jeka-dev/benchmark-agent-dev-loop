@@ -19,6 +19,8 @@ sys.path[:0] = [str(HERE.parent), str(HERE)]
 import bench  # noqa: E402
 import large_app  # noqa: E402
 
+bench.PREFIX = "agentbench-android"
+
 SOURCES = "src/main/kotlin/com/example/large"
 JEKA = "jeka project: test pack"
 GRADLE = "./gradlew testDebugUnitTest assembleDebug"
