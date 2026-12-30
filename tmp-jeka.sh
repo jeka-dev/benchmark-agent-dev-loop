@@ -7,4 +7,7 @@ t unchanged jeka project: test pack
 echo '// a' >> $F; t one-file jeka project: test pack
 echo '// b' >> $F; t one-file-pack jeka project: pack
 echo '// c' >> src/test/kotlin/com/example/bookmarks/BookmarksTest.kt; t test-file jeka project: test pack
-rm -rf jeka-output ~/.jeka/cache/android/dex ~/.jeka/cache/android/aars; t verbose-first jeka project: test pack --verbose
+t test-file jeka project: test pack
+echo '// d' >> $F; t one-file-own-jvm jeka project: test pack -Djeka.kotlin.compiler.inProcess=false
+echo '// e' >> $F; t one-file-again jeka project: test pack
+echo 'val x: Int = "a"' >> $F; t error jeka project: test pack
