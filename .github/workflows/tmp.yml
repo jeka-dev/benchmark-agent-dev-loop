@@ -5,7 +5,7 @@ jobs:
   d:
     runs-on: ubuntu-latest
     timeout-minutes: 50
-    strategy: {fail-fast: false, matrix: {tool: [jeka, gradle]}}
+    strategy: {fail-fast: false, matrix: {tool: [jeka]}}
     steps:
       - uses: actions/checkout@v7
       - run: ./android/bench_android.py build --tools ${{ matrix.tool }} > /tmp/build.log 2>&1 || (tail -50 /tmp/build.log; exit 1)
