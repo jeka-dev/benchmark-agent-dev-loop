@@ -1,0 +1,17 @@
+# Weather
+
+Shows the temperature of the cities served by `http://10.0.2.2:8099/cities`, in two editions built from the same code:
+
+- free (`com.example.weather.free`): the first three cities, and a text about the paid version when there are more
+- paid (`com.example.weather.paid`): all the cities
+
+They are declared in `jeka.properties`.
+
+```shell
+jeka android: buildVariants
+cp jeka-output/variants/freeDebug/com.example.weather.apk dist/free-debug.apk
+cp jeka-output/variants/paidDebug/com.example.weather.apk dist/paid-debug.apk
+```
+
+This runs the tests of both editions on the JVM, then builds their debug APKs. To run one on an emulator:
+`jeka android: emulator`, then `jeka project: pack android: run -D@android.flavor=paid`.
