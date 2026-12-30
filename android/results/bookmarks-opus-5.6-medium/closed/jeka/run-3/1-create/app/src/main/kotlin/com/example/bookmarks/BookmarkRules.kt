@@ -1,0 +1,45 @@
+package com.example.bookmarks
+
+/** What the two fields hold before a bookmark is saved. */
+data class Draft(val title: String, val address: String)
+
+private const val WEB_SCHEME = "https?://"
+private const val NOT_A_SPACE = "[^\\s\\p{Z}]"
+
+private val webAddress = Regex("$WEB_SCHEME$NOT_A_SPACE+")
+
+private const val CLOSING_PUNCTUATION = ".,;:!?'\">»”’…"
+private val brackets = mapOf(')' to '(', ']' to '[', '}' to '{')
+
+fun isValidAddress(address: String): Boolean = webAddress.matches(address)
+
+/** The bookmark to save for the content of the fields, or `null` when it is not valid. */
+fun bookmarkOf(title: String, address: String): Bookmark? {
+    val bookmark = Bookmark(title = title.trim(), address = address.trim())
+    return bookmark.takeIf { it.title.isNotEmpty() && isValidAddress(it.address) }
+}
+
+/** What to put in the fields when another application shares [text], with an optional [subject]. */
+fun draftOfSharedText(text: String?, subject: String?) =
+    Draft(title = subject.orEmpty().trim(), address = firstWebAddress(text.orEmpty()).orEmpty())
+
+/** The first web address of [text], without the punctuation of the sentence around it. */
+fun firstWebAddress(text: String): String? =
+    webAddress.findAll(text)
+        .map { withoutClosingPunctuation(it.value) }
+        .firstOrNull(::isValidAddress)
+
+private fun withoutClosingPunctuation(address: String): String {
+    var result = address
+    while (result.isNotEmpty()) {
+        val last = result.last()
+        val opening = brackets[last]
+        // A bracket opened inside the address belongs to it, as in .../wiki/Kotlin_(language)
+        val removable =
+            if (opening == null) last in CLOSING_PUNCTUATION
+            else result.count { it == last } > result.count { it == opening }
+        if (!removable) break
+        result = result.dropLast(1)
+    }
+    return result
+}

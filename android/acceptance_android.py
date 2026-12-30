@@ -65,8 +65,15 @@ class Device:
             self.adb("shell", "settings", "put", "system", "accelerometer_rotation", "0")
             self.adb("shell", "settings", "put", "global", "hide_error_dialogs", "1")  # "System UI isn't responding"
             self.adb("shell", "wm", "dismiss-keyguard")
-            for _ in range(60):  # comes some seconds after the boot: an application started before would tell it has no connection
-                if re.search(r"Active default network: \d+", self.adb("shell", "dumpsys", "connectivity", check=False)):
+            # The network comes some seconds after the boot, and the default one can then change from the mobile network to the Wi-Fi: an
+            # application started at that moment would tell it has no connection
+            steady = 0
+            for _ in range(90):
+                state = self.adb("shell", "dumpsys", "connectivity", check=False)
+                default = re.search(r"Active default network: (\d+)", state)
+                wifi = default and re.search(rf"NetworkAgentInfo\{{network\{{{default[1]}\}}[^\n]*?ni\{{WIFI", state)
+                steady = steady + 1 if wifi else 0
+                if steady >= 5:
                     return self
                 time.sleep(1)
             raise RuntimeError("the emulator of the acceptance test has no network")
@@ -107,6 +114,38 @@ class Device:
     def installed(self):
         return f"package:{self.app}" in self.adb("shell", "pm", "list", "packages", self.app).split()
 
+    def share(self, text, subject=None):
+        """What the share sheet of another application sends, to the application itself."""
+        extras = ["--es", "android.intent.extra.TEXT", f"'{text}'"] + (["--es", "android.intent.extra.SUBJECT", f"'{subject}'"] if subject else [])
+        self.adb("shell", "am", "start", "-W", "-a", "android.intent.action.SEND", "-t", "text/plain", *extras, "-p", self.app)
+
+    def open(self, link):
+        self.adb("shell", "am", "start", "-W", "-a", "android.intent.action.VIEW", "-c", "android.intent.category.BROWSABLE", "-d", f"'{link}'",
+                 "-p", self.app)
+
+    def clear(self):
+        """As just installed: no data, and no permission."""
+        self.stop()
+        time.sleep(2)
+        self.adb("shell", "pm", "clear", self.app)
+        time.sleep(4)  # started before the system is done, it stays on its splash screen
+
+    def allow_notifications(self):
+        self.adb("shell", "pm", "grant", self.app, "android.permission.POST_NOTIFICATIONS", check=False)  # fails if it asks for none
+
+    def language(self, tag):
+        self.adb("shell", "cmd", "locale", "set-app-locales", self.app, "--user", "0", "--locales", tag)
+        time.sleep(4)
+
+    def notifications(self):
+        """Title and text of the notifications that the application shows."""
+        found = []
+        for record in self.adb("shell", "dumpsys", "notification", "--noredact").split("NotificationRecord(")[1:]:
+            if f"pkg={self.app} " in record:
+                texts = [re.search(rf"android\.{key}=\w+ \((.*)\)", record) for key in ("title", "text")]
+                found.append(tuple(t[1] if t else "" for t in texts))
+        return found
+
     def launch(self):
         self.adb("shell", "monkey", "-p", self.app, "-c", "android.intent.category.LAUNCHER", "1")
         time.sleep(2)
@@ -136,7 +175,8 @@ class Device:
             if "<hierarchy" in xml:
                 return nodes(xml[xml.index("<"):])
             time.sleep(2)
-        raise Unreadable("the screen could not be read")
+        focus = re.search(r"mCurrentFocus=(.*)", self.adb("shell", "dumpsys", "window", check=False))
+        raise Unreadable(f"the screen could not be read, focus: {focus and focus[1]}")
 
     def tap(self, node):
         self.adb("shell", "input", "tap", node.x, node.y)

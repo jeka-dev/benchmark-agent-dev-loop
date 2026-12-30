@@ -24,6 +24,8 @@ import uuid
 HERE = pathlib.Path(__file__).resolve().parent
 sys.path[:0] = [str(HERE), str(HERE.parent)]
 import acceptance_android as acceptance  # noqa: E402
+import acceptance_bookmarks as bookmarks  # noqa: E402
+import acceptance_expenses as expenses  # noqa: E402
 import acceptance_weather as weather  # noqa: E402
 import bench  # noqa: E402
 
@@ -102,8 +104,31 @@ def accept_weather(app, out, step):
             **on_emulator(out, lambda device: weather.run(device, weather.Server(), paths, infos, step, debug, leaks))}
 
 
+def accept_expenses(app, out, step):
+    """Uses the applications of the step, from dist, on an emulator of the host."""
+    paths = {package: app / "dist" / f"{name}.apk" for package, name in expenses.APKS[step].items()}
+    missing = [f"dist/{p.name}" for p in paths.values() if not p.is_file()]
+    if missing:
+        return {"accepted": False, "reason": "missing: " + ", ".join(missing), "checks": []}
+    return on_emulator(out, lambda device: expenses.run(device, paths, step, expenses.missing_parts(app) if step >= 2 else []))
+
+
+def accept_bookmarks(app, out, step):
+    """Uses the application of dist on an emulator of the host, then updates the one of the step before."""
+    built = app / "dist/bookmarks-debug.apk"
+    if not built.is_file():
+        return {"accepted": False, "reason": "missing: dist/bookmarks-debug.apk", "checks": []}
+    apk = out / "app.apk"  # not committed: the next step installs its own over it
+    shutil.copy(built, apk)
+    before = out.parent / bench.STEPS[step - 2] / "app.apk" if step > 1 else None
+    return on_emulator(out, lambda device: bookmarks.run(device, apk, step, before if before and before.exists() else None,
+                                                         bookmarks.device_tests(app)))
+
+
 # Files of each scenario: its prompts, its reference application, its acceptance test
-SCENARIOS = {"notes": ("scenario", "reference", accept_notes), "weather": ("scenario-weather", "reference-weather", accept_weather)}
+SCENARIOS = {"notes": ("scenario", "reference", accept_notes), "weather": ("scenario-weather", "reference-weather", accept_weather),
+             "expenses": ("scenario-expenses", "reference-expenses", accept_expenses),
+             "bookmarks": ("scenario-bookmarks", "reference-bookmarks", accept_bookmarks)}
 
 
 def configure(scenario="notes"):

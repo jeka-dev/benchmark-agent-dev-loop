@@ -1,0 +1,548 @@
+{
+  "tool": "gradle",
+  "series": "closed",
+  "run": 1,
+  "date": "2026-12-29T22:20:00+00:00",
+  "success": true,
+  "stopped_by_limit": null,
+  "tokens": {
+    "input": 72,
+    "cache_write": 108133,
+    "cache_read": 2161545,
+    "output": 59937,
+    "thinking": 13339,
+    "total": 2329687
+  },
+  "seconds": 2275.3,
+  "build_seconds": 1386.9,
+  "download_seconds": 54,
+  "download_mb": 733.1,
+  "cost_usd": 2.4964,
+  "turns": 44,
+  "tool_calls": 35,
+  "builds": 13,
+  "failed_builds": 2,
+  "read_tokens_estimate": {
+    "web": 4332,
+    "build": 7445,
+    "device": 4806,
+    "other": 1715
+  },
+  "web_commands": [
+    "ls -la /work ~ ~/.gradle /opt 2>&1; S=/opt/android-sdk; ls $S $S/platforms $S/build-tools $S/system-images/*/* $S/licenses; java -version 2>&1; which gradle kotlinc adb; env | grep -i -E 'proxy|java|android|gradle'; ls -l /dev/kvm; nproc; free -g|head -2; ls ~/.android/avd; ls -ld $S; id\nfor u in ht",
+    "cd /tmp; G=https://dl.google.com/dl/android/maven2\ncurl -s $G/com/android/tools/build/gradle/9.5.3/gradle-9.5.3.pom | grep -A1 -E 'kotlin-gradle-plugin' \ncurl -s $G/androidx/compose/compose-bom/2026.12.00/compose-bom-2026.12.00.pom | grep -A1 -E '<artifactId>(ui|material3|foundation)</artifactId>'\nc",
+    "cd /work; curl -sI https://repo.maven.apache.org/maven2/org/robolectric/nativeruntime-dist-compat/1.0.20/nativeruntime-dist-compat-1.0.20.jar | grep -iE '^HTTP|retry-after'\nfor i in 1 2 3; do timeout 280 ./gradlew testDebugUnitTest lintDebug --continue --console=plain > /tmp/test.log 2>&1 && break; ",
+    "M=https://maven-central.storage-download.googleapis.com/maven2; C=https://repo.maven.apache.org/maven2\ncurl -s $M/org/robolectric/android-all-instrumented/maven-metadata.xml | grep '<version>16' \nfor p in org/robolectric/nativeruntime-dist-compat/1.0.20/nativeruntime-dist-compat-1.0.20.jar junit/jun",
+    "G=https://dl.google.com/dl/android/maven2; cd /tmp/chk\nfor a in androidx/test/runner androidx/test/ext/junit androidx/test/core; do echo $a; curl -s $G/$a/maven-metadata.xml | grep '<version>' | grep -vE 'alpha|beta|rc'|tail -2; done\ncurl -s $G/androidx/compose/material3/material3-android/1.4.0/mate",
+    "cd /tmp/chk; . <(sed -n 1p ui.sh); dump | grep -A3 -B1 'New note' | grep -oE '^<node|class=\"[^\"]*\"|content-desc=\"[^\"]*\"|bounds=\"[^\"]*\"|/>|</node>' | paste -sd' ' | sed 's/<node/\\n<node/g'\ncurl -s https://dl.google.com/dl/android/maven2/androidx/compose/ui/ui-android/1.11.4/ui-android-1.11.4-sources.",
+    "cd /work; cp app/build/outputs/apk/debug/app-debug.apk /tmp/chk/v2.apk\necho no | avdmanager create avd -n t -k \"system-images;android-36;default;x86_64\" -d pixel_6 >/dev/null 2>&1\n(nohup emulator -avd t -no-window -no-audio -no-boot-anim -gpu swiftshader_indirect -no-snapshot > /tmp/emu.log 2>&1 &)\n"
+  ],
+  "steps": [
+    {
+      "step": "1-create",
+      "success": true,
+      "seconds": 811.4,
+      "stopped_by_limit": null,
+      "tests": {
+        "tests": 14,
+        "failures": 0,
+        "reports": 3
+      },
+      "acceptance": {
+        "apk": "app/build/outputs/apk/debug/app-debug.apk",
+        "apk_bytes": 11770700,
+        "accepted": true,
+        "reason": null,
+        "checks": [
+          {
+            "name": "the application is installed and starts",
+            "ok": true,
+            "detail": ""
+          },
+          {
+            "name": "notes are added, trimmed, the newest first",
+            "ok": true,
+            "detail": ""
+          },
+          {
+            "name": "the field is emptied",
+            "ok": true,
+            "detail": ""
+          },
+          {
+            "name": "a blank note is ignored",
+            "ok": true,
+            "detail": ""
+          },
+          {
+            "name": "a note is deleted",
+            "ok": true,
+            "detail": ""
+          },
+          {
+            "name": "notes are kept after a restart",
+            "ok": true,
+            "detail": ""
+          }
+        ]
+      },
+      "tokens": {
+        "input": 24,
+        "cache_write": 51118,
+        "cache_read": 456814,
+        "output": 27318,
+        "thinking": 5552,
+        "total": 535274
+      },
+      "tokens_complete": true,
+      "cost_usd": 1.0467628000000002,
+      "raw_model_usage": {
+        "claude-opus-5-6": {
+          "inputTokens": 24,
+          "outputTokens": 27318,
+          "cacheReadInputTokens": 456814,
+          "cacheCreationInputTokens": 51118,
+          "webSearchRequests": 0,
+          "costUSD": 1.0467628000000002,
+          "contextWindow": 1000000,
+          "maxOutputTokens": 128000,
+          "thinkingTokens": 5552,
+          "cacheCreationEphemeral5mInputTokens": 0,
+          "cacheCreationEphemeral1hInputTokens": 51118,
+          "canonicalModel": "claude-opus-5-6",
+          "provider": "firstParty",
+          "costBasis": "list"
+        }
+      },
+      "turns": 17,
+      "tool_calls": 15,
+      "tool_calls_by_name": {
+        "Bash": 14,
+        "Read": 1
+      },
+      "builds": 4,
+      "failed_builds": 1,
+      "build_seconds": 426.1,
+      "read_tokens_estimate": {
+        "web": 4332,
+        "build": 4832,
+        "device": 390,
+        "other": 1715
+      },
+      "web_commands": [
+        "ls -la /work ~ ~/.gradle /opt 2>&1; S=/opt/android-sdk; ls $S $S/platforms $S/build-tools $S/system-images/*/* $S/licenses; java -version 2>&1; which gradle kotlinc adb; env | grep -i -E 'proxy|java|android|gradle'; ls -l /dev/kvm; nproc; free -g|head -2; ls ~/.android/avd; ls -ld $S; id\nfor u in ht",
+        "cd /tmp; G=https://dl.google.com/dl/android/maven2\ncurl -s $G/com/android/tools/build/gradle/9.5.3/gradle-9.5.3.pom | grep -A1 -E 'kotlin-gradle-plugin' \ncurl -s $G/androidx/compose/compose-bom/2026.12.00/compose-bom-2026.12.00.pom | grep -A1 -E '<artifactId>(ui|material3|foundation)</artifactId>'\nc",
+        "cd /work; curl -sI https://repo.maven.apache.org/maven2/org/robolectric/nativeruntime-dist-compat/1.0.20/nativeruntime-dist-compat-1.0.20.jar | grep -iE '^HTTP|retry-after'\nfor i in 1 2 3; do timeout 280 ./gradlew testDebugUnitTest lintDebug --continue --console=plain > /tmp/test.log 2>&1 && break; ",
+        "M=https://maven-central.storage-download.googleapis.com/maven2; C=https://repo.maven.apache.org/maven2\ncurl -s $M/org/robolectric/android-all-instrumented/maven-metadata.xml | grep '<version>16' \nfor p in org/robolectric/nativeruntime-dist-compat/1.0.20/nativeruntime-dist-compat-1.0.20.jar junit/jun",
+        "G=https://dl.google.com/dl/android/maven2; cd /tmp/chk\nfor a in androidx/test/runner androidx/test/ext/junit androidx/test/core; do echo $a; curl -s $G/$a/maven-metadata.xml | grep '<version>' | grep -vE 'alpha|beta|rc'|tail -2; done\ncurl -s $G/androidx/compose/material3/material3-android/1.4.0/mate",
+        "cd /tmp/chk; . <(sed -n 1p ui.sh); dump | grep -A3 -B1 'New note' | grep -oE '^<node|class=\"[^\"]*\"|content-desc=\"[^\"]*\"|bounds=\"[^\"]*\"|/>|</node>' | paste -sd' ' | sed 's/<node/\\n<node/g'\ncurl -s https://dl.google.com/dl/android/maven2/androidx/compose/ui/ui-android/1.11.4/ui-android-1.11.4-sources."
+      ],
+      "models": [
+        "claude-opus-5-6"
+      ],
+      "agent_error": false,
+      "agent_finished": true,
+      "download_seconds": 48,
+      "download_mb": 729.8
+    },
+    {
+      "step": "2-pin",
+      "success": true,
+      "seconds": 232.1,
+      "stopped_by_limit": null,
+      "tests": {
+        "tests": 24,
+        "failures": 0,
+        "reports": 3
+      },
+      "acceptance": {
+        "apk": "app/build/outputs/apk/debug/app-debug.apk",
+        "apk_bytes": 11772745,
+        "accepted": true,
+        "reason": null,
+        "checks": [
+          {
+            "name": "the application is installed and starts",
+            "ok": true,
+            "detail": ""
+          },
+          {
+            "name": "notes are added, trimmed, the newest first",
+            "ok": true,
+            "detail": ""
+          },
+          {
+            "name": "the field is emptied",
+            "ok": true,
+            "detail": ""
+          },
+          {
+            "name": "a blank note is ignored",
+            "ok": true,
+            "detail": ""
+          },
+          {
+            "name": "a note is deleted",
+            "ok": true,
+            "detail": ""
+          },
+          {
+            "name": "notes are kept after a restart",
+            "ok": true,
+            "detail": ""
+          },
+          {
+            "name": "a pinned note comes first",
+            "ok": true,
+            "detail": ""
+          },
+          {
+            "name": "a note is unpinned",
+            "ok": true,
+            "detail": ""
+          },
+          {
+            "name": "a note stays pinned after a restart",
+            "ok": true,
+            "detail": ""
+          },
+          {
+            "name": "the notes of the version before are kept by the update",
+            "ok": true,
+            "detail": ""
+          }
+        ]
+      },
+      "tokens": {
+        "input": 12,
+        "cache_write": 16578,
+        "cache_read": 298809,
+        "output": 9974,
+        "thinking": 2053,
+        "total": 325373
+      },
+      "tokens_complete": true,
+      "cost_usd": 0.3919138000000002,
+      "raw_model_usage": {
+        "claude-opus-5-6": {
+          "inputTokens": 36,
+          "outputTokens": 37292,
+          "thinkingTokens": 7605,
+          "cacheReadInputTokens": 755623,
+          "cacheCreationInputTokens": 67696,
+          "cacheCreationEphemeral5mInputTokens": 0,
+          "cacheCreationEphemeral1hInputTokens": 67696,
+          "webSearchRequests": 0,
+          "costUSD": 1.4386766000000004,
+          "contextWindow": 1000000,
+          "maxOutputTokens": 128000,
+          "canonicalModel": "claude-opus-5-6",
+          "provider": "firstParty",
+          "costBasis": "list"
+        }
+      },
+      "turns": 6,
+      "tool_calls": 4,
+      "tool_calls_by_name": {
+        "Bash": 3,
+        "Read": 1
+      },
+      "builds": 2,
+      "failed_builds": 0,
+      "build_seconds": 158.1,
+      "read_tokens_estimate": {
+        "device": 929,
+        "build": 1211,
+        "other": 0
+      },
+      "web_commands": [],
+      "models": [
+        "claude-opus-5-6"
+      ],
+      "agent_error": false,
+      "agent_finished": true,
+      "download_seconds": 0,
+      "download_mb": 0.0
+    },
+    {
+      "step": "3-sort",
+      "success": true,
+      "seconds": 309.0,
+      "stopped_by_limit": null,
+      "tests": {
+        "tests": 35,
+        "failures": 0,
+        "reports": 5
+      },
+      "acceptance": {
+        "apk": "app/build/outputs/apk/debug/app-debug.apk",
+        "apk_bytes": 12697338,
+        "accepted": true,
+        "reason": null,
+        "checks": [
+          {
+            "name": "the application is installed and starts",
+            "ok": true,
+            "detail": ""
+          },
+          {
+            "name": "notes are added, trimmed, the newest first",
+            "ok": true,
+            "detail": ""
+          },
+          {
+            "name": "the field is emptied",
+            "ok": true,
+            "detail": ""
+          },
+          {
+            "name": "a blank note is ignored",
+            "ok": true,
+            "detail": ""
+          },
+          {
+            "name": "a note is deleted",
+            "ok": true,
+            "detail": ""
+          },
+          {
+            "name": "notes are kept after a restart",
+            "ok": true,
+            "detail": ""
+          },
+          {
+            "name": "a pinned note comes first",
+            "ok": true,
+            "detail": ""
+          },
+          {
+            "name": "a note is unpinned",
+            "ok": true,
+            "detail": ""
+          },
+          {
+            "name": "a note stays pinned after a restart",
+            "ok": true,
+            "detail": ""
+          },
+          {
+            "name": "notes are sorted A-Z ignoring case, pinned first",
+            "ok": true,
+            "detail": ""
+          },
+          {
+            "name": "the order is kept after a restart",
+            "ok": true,
+            "detail": ""
+          },
+          {
+            "name": "back to the newest first",
+            "ok": true,
+            "detail": ""
+          },
+          {
+            "name": "the notes of the version before are kept by the update",
+            "ok": true,
+            "detail": ""
+          }
+        ]
+      },
+      "tokens": {
+        "input": 12,
+        "cache_write": 18673,
+        "cache_read": 370482,
+        "output": 11218,
+        "thinking": 2465,
+        "total": 400385
+      },
+      "tokens_complete": true,
+      "cost_usd": 0.4478884000000001,
+      "raw_model_usage": {
+        "claude-opus-5-6": {
+          "inputTokens": 48,
+          "outputTokens": 48510,
+          "thinkingTokens": 10070,
+          "cacheReadInputTokens": 1126105,
+          "cacheCreationInputTokens": 86369,
+          "cacheCreationEphemeral5mInputTokens": 0,
+          "cacheCreationEphemeral1hInputTokens": 86369,
+          "webSearchRequests": 0,
+          "costUSD": 1.8865650000000005,
+          "contextWindow": 1000000,
+          "maxOutputTokens": 128000,
+          "canonicalModel": "claude-opus-5-6",
+          "provider": "firstParty",
+          "costBasis": "list"
+        }
+      },
+      "turns": 6,
+      "tool_calls": 4,
+      "tool_calls_by_name": {
+        "Bash": 3,
+        "Read": 1
+      },
+      "builds": 2,
+      "failed_builds": 0,
+      "build_seconds": 224.1,
+      "read_tokens_estimate": {
+        "device": 2380,
+        "build": 368,
+        "other": 0
+      },
+      "web_commands": [
+        "cd /work; cp app/build/outputs/apk/debug/app-debug.apk /tmp/chk/v2.apk\necho no | avdmanager create avd -n t -k \"system-images;android-36;default;x86_64\" -d pixel_6 >/dev/null 2>&1\n(nohup emulator -avd t -no-window -no-audio -no-boot-anim -gpu swiftshader_indirect -no-snapshot > /tmp/emu.log 2>&1 &)\n"
+      ],
+      "models": [
+        "claude-opus-5-6"
+      ],
+      "agent_error": false,
+      "agent_finished": true,
+      "download_seconds": 6,
+      "download_mb": 3.3
+    },
+    {
+      "step": "4-draft",
+      "success": true,
+      "seconds": 922.8,
+      "stopped_by_limit": null,
+      "tests": {
+        "tests": 36,
+        "failures": 0,
+        "reports": 5
+      },
+      "acceptance": {
+        "apk": "app/build/outputs/apk/debug/app-debug.apk",
+        "apk_bytes": 12697342,
+        "accepted": true,
+        "reason": null,
+        "checks": [
+          {
+            "name": "the application is installed and starts",
+            "ok": true,
+            "detail": ""
+          },
+          {
+            "name": "notes are added, trimmed, the newest first",
+            "ok": true,
+            "detail": ""
+          },
+          {
+            "name": "the field is emptied",
+            "ok": true,
+            "detail": ""
+          },
+          {
+            "name": "a blank note is ignored",
+            "ok": true,
+            "detail": ""
+          },
+          {
+            "name": "a note is deleted",
+            "ok": true,
+            "detail": ""
+          },
+          {
+            "name": "notes are kept after a restart",
+            "ok": true,
+            "detail": ""
+          },
+          {
+            "name": "a pinned note comes first",
+            "ok": true,
+            "detail": ""
+          },
+          {
+            "name": "a note is unpinned",
+            "ok": true,
+            "detail": ""
+          },
+          {
+            "name": "a note stays pinned after a restart",
+            "ok": true,
+            "detail": ""
+          },
+          {
+            "name": "notes are sorted A-Z ignoring case, pinned first",
+            "ok": true,
+            "detail": ""
+          },
+          {
+            "name": "the order is kept after a restart",
+            "ok": true,
+            "detail": ""
+          },
+          {
+            "name": "back to the newest first",
+            "ok": true,
+            "detail": ""
+          },
+          {
+            "name": "the draft is kept when the phone is rotated",
+            "ok": true,
+            "detail": ""
+          },
+          {
+            "name": "the draft is kept when the process is reclaimed",
+            "ok": true,
+            "detail": ""
+          },
+          {
+            "name": "the notes of the version before are kept by the update",
+            "ok": true,
+            "detail": ""
+          }
+        ]
+      },
+      "tokens": {
+        "input": 24,
+        "cache_write": 21764,
+        "cache_read": 1035440,
+        "output": 11427,
+        "thinking": 3269,
+        "total": 1068655
+      },
+      "tokens_complete": true,
+      "cost_usd": 0.6098360000000005,
+      "raw_model_usage": {
+        "claude-opus-5-6": {
+          "inputTokens": 72,
+          "outputTokens": 59937,
+          "thinkingTokens": 13339,
+          "cacheReadInputTokens": 2161545,
+          "cacheCreationInputTokens": 108133,
+          "cacheCreationEphemeral5mInputTokens": 0,
+          "cacheCreationEphemeral1hInputTokens": 108133,
+          "webSearchRequests": 0,
+          "costUSD": 2.496401000000001,
+          "contextWindow": 1000000,
+          "maxOutputTokens": 128000,
+          "canonicalModel": "claude-opus-5-6",
+          "provider": "firstParty",
+          "costBasis": "list"
+        }
+      },
+      "turns": 15,
+      "tool_calls": 12,
+      "tool_calls_by_name": {
+        "Bash": 10,
+        "Read": 2
+      },
+      "builds": 5,
+      "failed_builds": 1,
+      "build_seconds": 578.6,
+      "read_tokens_estimate": {
+        "device": 1107,
+        "other": 0,
+        "build": 1034
+      },
+      "web_commands": [],
+      "models": [
+        "claude-opus-5-6"
+      ],
+      "agent_error": false,
+      "agent_finished": true,
+      "download_seconds": 0,
+      "download_mb": 0.0
+    }
+  ]
+}

@@ -1,0 +1,99 @@
+package com.example.weather
+
+import android.os.Looper
+import android.view.View
+import android.widget.Button
+import android.widget.TextView
+import androidx.recyclerview.widget.RecyclerView
+import androidx.test.core.app.ActivityScenario
+import androidx.test.core.app.ApplicationProvider
+import androidx.test.ext.junit.runners.AndroidJUnit4
+import java.io.IOException
+import org.junit.Assert.assertEquals
+import org.junit.Test
+import org.junit.runner.RunWith
+import org.robolectric.Shadows.shadowOf
+import org.robolectric.annotation.Config
+
+class FakeApplication : WeatherApplication() {
+    var requestCount = 0
+    var answer: () -> List<City> = { emptyList() }
+    override val citySource = CitySource { requestCount++; answer() }
+}
+
+/** The real screen, with its layouts, run on the JVM by Robolectric. */
+@RunWith(AndroidJUnit4::class)
+@Config(application = FakeApplication::class)
+class MainActivityTest {
+
+    private val app = ApplicationProvider.getApplicationContext<FakeApplication>()
+
+    private fun MainActivity.rows(): List<Pair<String, String>> {
+        shadowOf(Looper.getMainLooper()).idle()
+        val list = findViewById<RecyclerView>(R.id.cities)
+        return (0 until list.childCount).map {
+            val row = list.getChildAt(it)
+            row.findViewById<TextView>(R.id.city_name).text.toString() to
+                row.findViewById<TextView>(R.id.city_temperature).text.toString()
+        }
+    }
+
+    private fun MainActivity.refresh() {
+        findViewById<Button>(R.id.refresh).performClick()
+        shadowOf(Looper.getMainLooper()).idle()
+    }
+
+    private fun MainActivity.assertNoConnection(visible: Boolean) {
+        val message = findViewById<TextView>(R.id.no_connection)
+        assertEquals("No connection", message.text.toString())
+        assertEquals(if (visible) View.VISIBLE else View.GONE, message.visibility)
+    }
+
+    private fun onScreen(test: (MainActivity) -> Unit) {
+        ActivityScenario.launch(MainActivity::class.java).use { it.onActivity(test) }
+    }
+
+    @Test
+    fun `shows the cities in order with their temperature`() {
+        app.answer = { listOf(City("Paris", 12.4), City("Berlin", 7.6)) }
+        onScreen {
+            assertEquals(listOf("Berlin" to "8 °C", "Paris" to "12 °C"), it.rows())
+            it.assertNoConnection(visible = false)
+        }
+    }
+
+    @Test
+    fun `button is displayed as Refresh, not in capitals`() = onScreen {
+        val button = it.findViewById<Button>(R.id.refresh)
+        assertEquals("Refresh", button.text.toString())
+        assertEquals(null, button.transformationMethod)
+    }
+
+    @Test
+    fun `failed refresh keeps the cities, then a success hides the message`() {
+        app.answer = { listOf(City("Paris", 12.4)) }
+        onScreen {
+            assertEquals(listOf("Paris" to "12 °C"), it.rows())
+
+            app.answer = { throw IOException() }
+            it.refresh()
+            it.assertNoConnection(visible = true)
+            assertEquals(listOf("Paris" to "12 °C"), it.rows())
+
+            app.answer = { listOf(City("Paris", 15.0)) }
+            it.refresh()
+            it.assertNoConnection(visible = false)
+            assertEquals(listOf("Paris" to "15 °C"), it.rows())
+        }
+    }
+
+    @Test
+    fun `rotation keeps the cities without a new request`() {
+        app.answer = { listOf(City("Paris", 12.4)) }
+        ActivityScenario.launch(MainActivity::class.java).use { scenario ->
+            scenario.recreate()
+            scenario.onActivity { assertEquals(listOf("Paris" to "12 °C"), it.rows()) }
+        }
+        assertEquals(1, app.requestCount)
+    }
+}
