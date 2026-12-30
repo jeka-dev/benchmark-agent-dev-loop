@@ -3,18 +3,20 @@
 What does it cost an AI agent, in tokens and in time, to create an Android application and make it evolve, with JeKa and its
 [Android plugin](https://github.com/jeka-dev/android-plugin), and with Gradle and the Android Gradle plugin?
 
-**Status: JeKa uses fewer tokens than Gradle, or as many, and is not faster once both do the same work.** Medians of five runs per
-tool, with `claude-opus-5-6`, medium effort, the same version of JeKa in the last three, and a later one in the first:
+**Status: JeKa uses fewer tokens than Gradle. It is about as fast.** Medians of five runs per tool, with `claude-opus-5-6`, medium
+effort. JeKa was improved between the campaigns, listed from the last to the first:
 
 | Campaign | Tokens, JeKa / Gradle | Cost, JeKa / Gradle | Time, JeKa / Gradle | Successful runs, JeKa / Gradle | |
 |---|---:|---:|---:|---:|---|
-| `bookmarks-opus-5.6-medium` | 1.85 M / 2.18 M | $2.28 / $2.45 | 30 min / 26 min | 5/5, 5/5 | **the confirmation**: written after JeKa was frozen, same tests asked of both |
+| `flashcards-opus-5.6-medium` | 1.31 M / 1.91 M | $1.70 / $2.09 | 24 min / 26 min | 5/5, 5/5 | **the second confirmation**: written after JeKa was frozen, with faster builds |
+| `bookmarks-opus-5.6-medium` | 1.85 M / 2.18 M | $2.28 / $2.45 | 30 min / 26 min | 5/5, 5/5 | **the first confirmation**: written after JeKa was frozen, same tests asked of both |
 | `expenses-opus-5.6-medium` | 1.72 M / 2.54 M | $1.97 / $2.49 | 21 min / 38 min | 5/5, 5/5 | JeKa unchanged for it, but only the Gradle agents wrote tests on an emulator |
 | `weather-opus-5.6-medium-2` | 1.32 M / 1.34 M | $1.56 / $1.60 | 18 min / 20 min | 4/5, 5/5 | JeKa was improved with this scenario |
 | `notes-opus-5.6-medium-3` | 1.70 M / 2.22 M | $1.85 / $2.21 | 23 min / 27 min | 5/5, 5/5 | JeKa was improved with this scenario |
 
-In the confirmation, the ranges overlap: 1.34 to 2.23 M tokens with JeKa, 1.67 to 4.02 M with Gradle. With five runs per tool, a gap of
-15 % is a trend, not a proof. The older campaigns, which led to the improvements, are in `results` too:
+In the second confirmation, JeKa uses 31 % fewer tokens: 1.11 to 1.86 M, against 1.34 to 2.49 M with Gradle. The ranges overlap a
+little, and five runs per tool are few. Its median time is 7 % shorter, which proves nothing: 19 to 37 min, against 21 to 32 min, and
+the slowest run is a JeKa one. In the first confirmation, the gaps were 15 % fewer tokens, and 16 % more time. The older campaigns, which led to the improvements, are in `results` too:
 
 | Campaign | Median tokens, JeKa / Gradle | |
 |---|---:|---|
@@ -80,6 +82,21 @@ emulator.
 | [Links](scenario-bookmarks/3-links.md) | deep link, an address saved once |
 | [Reports](scenario-bookmarks/4-reports.md) | three bug reports: rotation, share while open, undo |
 
+### Flashcards
+
+`--scenario flashcards`, the second confirmation. Between the two, JeKa stopped compiling Kotlin again when nothing changed
+([jeka#752](https://github.com/jeka-dev/jeka/pull/752)), loaded the compiler once per build
+([jeka#753](https://github.com/jeka-dev/jeka/pull/753)), and its plugin prepared the libraries in parallel
+([android-plugin#54](https://github.com/jeka-dev/android-plugin/pull/54)). Both were frozen in `config.json` by commit `f0684c63`,
+before this scenario was written.
+
+| Step | What it exercises |
+|---|---|
+| [Create](scenario-flashcards/1-create.md) an application to learn with flashcards | Compose, storage, instrumented tests |
+| [Review](scenario-flashcards/2-review.md) | a second screen, data kept by the update |
+| [Import](scenario-flashcards/3-import.md) | text shared by another application |
+| [Reports](scenario-flashcards/4-reports.md) | three bug reports, which may not be real: rotation, share while open, import done twice |
+
 ## Success
 
 After each step, the unit tests of the agent pass, and the [acceptance test](acceptance_android.py) passes: it installs the APK
@@ -114,6 +131,12 @@ the previous one, and checks that the notes are still there. `tests/test_android
   the prompt names none: the ten agents delivered 1.1.1, and failed. The results were computed again from the checks that had been
   recorded. The three runs that still fail (two with JeKa, one with Gradle) do so on the first launch after the boot only, "No
   connection": probably the emulator of the test, whose network was not waited for. It is since then.
+- **Corrected afterwards too**: in `flashcards-opus-5.6-medium`, the acceptance test demanded 8 instrumented tests at the last step, and
+  three Gradle runs had 7. The prompt asks for a test per report, and in these runs the one of the text shared while the application is
+  open was there since the step before: the agents checked that it catches the bug. 7 are now enough, with both tools, and these three
+  runs are successes. Without this, Gradle would have 2 successes out of 5.
+- **A run lost by the emulator**: in the same campaign, the first JeKa run was dropped at the second step, "the screen could not be read".
+  Replayed, its application passes 2 times out of 2. It was run again, after the nine others.
 - **Runs lost by the test itself**: in `expenses-opus-5.6-medium`, three Gradle runs were dropped at the last step, "the screen could not
   be read", and no JeKa one. The test started the application too soon after clearing its data. Replayed, the application of a JeKa
   run failed the same way, and with the fix the applications of two of these Gradle runs and of a JeKa one pass 5 times out of 5. The
