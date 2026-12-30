@@ -1,0 +1,14 @@
+name: Temporary incremental Kotlin
+on: {push: {branches: [tmp-ic]}}
+permissions: {contents: read}
+jobs:
+  d:
+    runs-on: ubuntu-latest
+    timeout-minutes: 45
+    steps:
+      - uses: actions/checkout@v7
+      - run: ./android/bench_android.py build --tools jeka > /tmp/build.log 2>&1 || (tail -50 /tmp/build.log; exit 1)
+      - run: |
+          img=$(docker images --format '{{.Repository}}:{{.Tag}}' | grep jeka | head -1)
+          mkdir /tmp/w; cp -r android/reference-bookmarks/app/. android/reference-bookmarks/jeka/. t.sh /tmp/w/; chmod -R a+rwX /tmp/w
+          docker run --rm --entrypoint bash -v /tmp/w:/work -w /work "$img" t.sh
