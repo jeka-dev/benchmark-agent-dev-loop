@@ -5,7 +5,9 @@ import time
 from acceptance_android import App, Missing
 
 APP = "com.example.flashcards"
-TESTS = {1: 2, 2: 4, 3: 5, 4: 8}  # instrumented tests asked for, by step
+# Instrumented tests asked for, by step. The last one asks for a test per report: the one of a text shared while the application
+# is open can be there since the step before.
+TESTS = {1: 2, 2: 4, 3: 5, 4: 7}
 
 
 def run(ui, apk, step, previous=None, on_device=None, patience=15):
