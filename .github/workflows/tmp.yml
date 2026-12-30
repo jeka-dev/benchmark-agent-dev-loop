@@ -1,0 +1,13 @@
+name: Temporary dex groups
+on: {push: {branches: [tmp-dex2]}}
+permissions: {contents: read}
+jobs:
+  d:
+    runs-on: ubuntu-latest
+    timeout-minutes: 45
+    strategy: {fail-fast: false, matrix: {plugin: [67315149facb0be7b8cf93e3475f2f9df0378793, 6678825eef4bcad21592d370b14fbfc813e55b8b]}}
+    steps:
+      - uses: actions/checkout@v7
+      - run: |
+          sed -i 's/67315149facb0be7b8cf93e3475f2f9df0378793/${{ matrix.plugin }}/' android/config.json; ./android/bench_android.py build --tools jeka > /tmp/build.log 2>&1 || (tail -50 /tmp/build.log; exit 1)
+      - run: python3 prof.py
