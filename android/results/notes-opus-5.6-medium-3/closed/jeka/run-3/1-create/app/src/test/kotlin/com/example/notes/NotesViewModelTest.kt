@@ -1,0 +1,77 @@
+package com.example.notes
+
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.ExperimentalCoroutinesApi
+import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.first
+import kotlinx.coroutines.flow.filterNotNull
+import kotlinx.coroutines.runBlocking
+import kotlinx.coroutines.test.UnconfinedTestDispatcher
+import kotlinx.coroutines.test.resetMain
+import kotlinx.coroutines.test.setMain
+import org.junit.After
+import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
+import org.junit.Assert.assertTrue
+import org.junit.Before
+import org.junit.Test
+
+/** The rules of the notes, with an in-memory DAO. */
+@OptIn(ExperimentalCoroutinesApi::class)
+class NotesViewModelTest {
+
+    private class FakeNoteDao : NoteDao {
+        val notes = MutableStateFlow(emptyList<Note>())
+        private var lastId = 0L
+
+        override fun observeNewestFirst() = notes
+        override suspend fun insert(note: Note) {
+            notes.value = listOf(note.copy(id = ++lastId)) + notes.value
+        }
+        override suspend fun delete(id: Long) {
+            notes.value = notes.value.filterNot { it.id == id }
+        }
+    }
+
+    private val dao = FakeNoteDao()
+    private lateinit var viewModel: NotesViewModel
+
+    @Before
+    fun setUp() {
+        Dispatchers.setMain(UnconfinedTestDispatcher())
+        viewModel = NotesViewModel(dao)
+    }
+
+    @After
+    fun tearDown() = Dispatchers.resetMain()
+
+    private fun texts() = dao.notes.value.map { it.text }
+
+    @Test
+    fun `exposes the stored notes`() = runBlocking {
+        viewModel.add("one")
+        assertEquals(listOf("one"), viewModel.notes.filterNotNull().first().map { it.text })
+    }
+
+    @Test
+    fun `adds the text without its leading and trailing spaces`() {
+        assertTrue(viewModel.add("  Buy  milk \n"))
+        assertEquals(listOf("Buy  milk"), texts())
+    }
+
+    @Test
+    fun `adds nothing when the text is blank`() {
+        assertFalse(viewModel.add(""))
+        assertFalse(viewModel.add("  \t\n "))
+        assertEquals(emptyList<String>(), texts())
+    }
+
+    @Test
+    fun `deletes only the given note, even when another has the same text`() {
+        viewModel.add("same")
+        viewModel.add("same")
+        val (newest, oldest) = dao.notes.value
+        viewModel.delete(newest)
+        assertEquals(listOf(oldest), dao.notes.value)
+    }
+}
