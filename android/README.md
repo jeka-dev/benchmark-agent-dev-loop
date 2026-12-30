@@ -3,19 +3,25 @@
 What does it cost an AI agent, in tokens and in time, to create an Android application and make it evolve, with JeKa and its
 [Android plugin](https://github.com/jeka-dev/android-plugin), and with Gradle and the Android Gradle plugin?
 
-**Status: work in progress, no conclusion yet.** `results` has every campaign, also those that JeKa loses:
+**Status: JeKa uses fewer tokens than Gradle, or as many, and is not faster once both do the same work.** Medians of five runs per
+tool, with `claude-opus-5-6`, medium effort, the same version of JeKa in the last three, and a later one in the first:
+
+| Campaign | Tokens, JeKa / Gradle | Cost, JeKa / Gradle | Time, JeKa / Gradle | Successful runs, JeKa / Gradle | |
+|---|---:|---:|---:|---:|---|
+| `bookmarks-opus-5.6-medium` | 1.85 M / 2.18 M | $2.28 / $2.45 | 30 min / 26 min | 5/5, 5/5 | **the confirmation**: written after JeKa was frozen, same tests asked of both |
+| `expenses-opus-5.6-medium` | 1.72 M / 2.54 M | $1.97 / $2.49 | 21 min / 38 min | 5/5, 5/5 | JeKa unchanged for it, but only the Gradle agents wrote tests on an emulator |
+| `weather-opus-5.6-medium-2` | 1.32 M / 1.34 M | $1.56 / $1.60 | 18 min / 20 min | 4/5, 5/5 | JeKa was improved with this scenario |
+| `notes-opus-5.6-medium-3` | 1.70 M / 2.22 M | $1.85 / $2.21 | 23 min / 27 min | 5/5, 5/5 | JeKa was improved with this scenario |
+
+In the confirmation, the ranges overlap: 1.34 to 2.23 M tokens with JeKa, 1.67 to 4.02 M with Gradle. With five runs per tool, a gap of
+15 % is a trend, not a proof. The older campaigns, which led to the improvements, are in `results` too:
 
 | Campaign | Median tokens, JeKa / Gradle | |
 |---|---:|---|
 | `android-opus-5.6-medium` | 3.1 M / 1.9 M | notes, before `jeka android: guide` |
-| `android-opus-5.6-medium-guide` | 1.2 M / 1.9 M | notes, with a guide whose example looks like the scenario |
+| `android-opus-5.6-medium-guide` | 1.2 M / 1.9 M | notes, with the first guide |
 | `weather-opus-5.6-medium` | 2.4 M / 1.5 M | weather, which the guide didn't cover |
-
-JeKa is improved after each campaign with what it shows, so a scenario used for that proves nothing more: the conclusion will
-come from scenarios written before the campaign, and run without changing JeKa afterwards.
-
-Same harness and same protocol as the [main benchmark](../README.md): naive agent, one session, same prompts, empty caches,
-closed network, external acceptance test. What differs is below.
+| `weather-jeka-2` | 1.1 M / not run | weather, three runs of JeKa alone, two successful |
 
 ## Scenarios
 
