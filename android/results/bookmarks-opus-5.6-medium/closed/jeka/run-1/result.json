@@ -1,0 +1,612 @@
+{
+  "tool": "jeka",
+  "series": "closed",
+  "run": 1,
+  "date": "2026-12-30T00:16:16+00:00",
+  "success": true,
+  "stopped_by_limit": null,
+  "tokens": {
+    "input": 70,
+    "cache_write": 109667,
+    "cache_read": 1971558,
+    "output": 57740,
+    "thinking": 17597,
+    "total": 2139035
+  },
+  "seconds": 1881.2,
+  "build_seconds": 1099.4,
+  "download_seconds": 105,
+  "download_mb": 1884.7,
+  "cost_usd": 2.4267,
+  "turns": 40,
+  "tool_calls": 30,
+  "builds": 14,
+  "failed_builds": 0,
+  "read_tokens_estimate": {
+    "build": 15920,
+    "other": 1308,
+    "device": 1334
+  },
+  "web_commands": [
+    "cd /work\nmkdir -p src/main/kotlin/com/example/bookmarks src/main/res/{values,values-night,drawable,mipmap-anydpi} src/test/kotlin/com/example/bookmarks src/androidTest/kotlin/com/example/bookmarks dist\ncat > jeka.properties <<'E'\njeka.version=0.12.5\njeka.java.version=21\njeka.classpath=dev.jeka:andro",
+    "cd /work; cp jeka-output/com.example.bookmarks.apk dist/bookmarks-debug.apk\nA=~/.jeka/cache/android/sdk/platform-tools/adb; P=com.example.bookmarks\ncat > /tmp/check.sh <<'E'\nA=~/.jeka/cache/android/sdk/platform-tools/adb; P=com.example.bookmarks\ndump(){ echo \"== $1\"; $A shell uiautomator dump /sdcar",
+    "cd /work; cp dist/bookmarks-debug.apk /tmp/bookmarks-v1.apk\n(jeka android: emulator > /tmp/emu.log 2>&1 &)\nsed -i 's/^@android.versionCode=1/@android.versionCode=2/; s/^@project.version=1.0.0/@project.version=1.1.0/' jeka.properties\nsed -i 's|^    <string name=\"delete\">.*|&\\n    <string name=\"search",
+    "cd /work; A=~/.jeka/cache/android/sdk/platform-tools/adb\ntimeout 120 bash -c 'until grep -q \"Emulator ready\" /tmp/emu.log; do sleep 1; done'\nmkdir /tmp/lintcopy && cp -r jeka.properties jeka.project.deps src /tmp/lintcopy/\n(cd /tmp/lintcopy && jeka project: pack android: lint 2>&1 | tail -15 > /tmp/",
+    "cd /work; cp dist/bookmarks-debug.apk /tmp/bookmarks-v2.apk\n(jeka android: emulator > /tmp/emu.log 2>&1 &)\nsed -i 's/^@android.versionCode=2/@android.versionCode=3/; s/^@project.version=1.1.0/@project.version=1.2.0/' jeka.properties\ncat > /tmp/link.txt <<'E'\n            <!-- bookmarks://add?title=..",
+    "cd /work\ntimeout 120 bash -c 'until grep -q \"Emulator ready\" /tmp/emu.log; do sleep 1; done'\nmkdir /tmp/lintcopy && cp -r jeka.properties jeka.project.deps src /tmp/lintcopy/\n(cd /tmp/lintcopy && jeka project: pack android: lint 2>&1 | tail -6 > /tmp/lint.log) &\njeka project: pack android: connected",
+    "cd /work; timeout 150 bash -c 'until grep -q \"Emulator ready\" /tmp/emu.log; do sleep 1; done'; cp dist/bookmarks-debug.apk /tmp/bookmarks-v3.apk\ncat > /tmp/lib.sh <<'E'\nA=~/.jeka/cache/android/sdk/platform-tools/adb; P=com.example.bookmarks\ndump(){ echo \"== $1\"; $A shell uiautomator dump /sdcard/u.x",
+    "cd /work\nsed -i 's/^@android.versionCode=3/@android.versionCode=4/; s/^@project.version=1.2.0/@project.version=1.3.0/' jeka.properties\nsed -i 's|^    <string name=\"search\">.*|&\\n    <string name=\"undo\">Undo</string>\\n    <plurals name=\"deleted\">\\n        <item quantity=\"one\">%1$d bookmark deleted</i",
+    "cd /work; cp jeka-output/com.example.bookmarks.apk dist/bookmarks-debug.apk\ncat > /tmp/c1.sh <<'E'\n. /tmp/lib.sh; W=0.3\n$A uninstall $P >/dev/null\nfor v in 1 2; do $A install -r /tmp/bookmarks-v$v.apk >/dev/null; $A shell pm clear $P >/dev/null; rot 0; start; dump v$v >/dev/null; tap Title; $A shell"
+  ],
+  "steps": [
+    {
+      "step": "1-create",
+      "success": true,
+      "seconds": 965.4,
+      "stopped_by_limit": null,
+      "tests": {
+        "tests": 7,
+        "failures": 0,
+        "reports": 1
+      },
+      "acceptance": {
+        "accepted": true,
+        "reason": null,
+        "checks": [
+          {
+            "name": "the instrumented tests are there",
+            "ok": true,
+            "detail": ""
+          },
+          {
+            "name": "installed, and empty at first start",
+            "ok": true,
+            "detail": ""
+          },
+          {
+            "name": "bookmarks are saved, the newest first",
+            "ok": true,
+            "detail": ""
+          },
+          {
+            "name": "what is not valid is refused",
+            "ok": true,
+            "detail": ""
+          },
+          {
+            "name": "a valid bookmark is saved after an invalid one",
+            "ok": true,
+            "detail": ""
+          },
+          {
+            "name": "a bookmark is deleted",
+            "ok": true,
+            "detail": ""
+          },
+          {
+            "name": "the bookmarks are kept after a restart",
+            "ok": true,
+            "detail": ""
+          },
+          {
+            "name": "a shared text fills the fields",
+            "ok": true,
+            "detail": ""
+          },
+          {
+            "name": "a shared text without subject",
+            "ok": true,
+            "detail": ""
+          }
+        ]
+      },
+      "tokens": {
+        "input": 30,
+        "cache_write": 50350,
+        "cache_read": 546700,
+        "output": 24307,
+        "thinking": 7315,
+        "total": 621387
+      },
+      "tokens_complete": true,
+      "cost_usd": 0.9984,
+      "raw_model_usage": {
+        "claude-opus-5-6": {
+          "inputTokens": 30,
+          "outputTokens": 24307,
+          "cacheReadInputTokens": 546700,
+          "cacheCreationInputTokens": 50350,
+          "webSearchRequests": 0,
+          "costUSD": 0.9984,
+          "contextWindow": 1000000,
+          "maxOutputTokens": 128000,
+          "thinkingTokens": 7315,
+          "cacheCreationEphemeral5mInputTokens": 0,
+          "cacheCreationEphemeral1hInputTokens": 50350,
+          "canonicalModel": "claude-opus-5-6",
+          "provider": "firstParty",
+          "costBasis": "list"
+        }
+      },
+      "turns": 19,
+      "tool_calls": 15,
+      "tool_calls_by_name": {
+        "Bash": 12,
+        "Read": 3
+      },
+      "builds": 8,
+      "failed_builds": 0,
+      "build_seconds": 678.3,
+      "read_tokens_estimate": {
+        "build": 7219,
+        "other": 490,
+        "device": 1253
+      },
+      "web_commands": [
+        "cd /work\nmkdir -p src/main/kotlin/com/example/bookmarks src/main/res/{values,values-night,drawable,mipmap-anydpi} src/test/kotlin/com/example/bookmarks src/androidTest/kotlin/com/example/bookmarks dist\ncat > jeka.properties <<'E'\njeka.version=0.12.5\njeka.java.version=21\njeka.classpath=dev.jeka:andro",
+        "cd /work; cp jeka-output/com.example.bookmarks.apk dist/bookmarks-debug.apk\nA=~/.jeka/cache/android/sdk/platform-tools/adb; P=com.example.bookmarks\ncat > /tmp/check.sh <<'E'\nA=~/.jeka/cache/android/sdk/platform-tools/adb; P=com.example.bookmarks\ndump(){ echo \"== $1\"; $A shell uiautomator dump /sdcar"
+      ],
+      "models": [
+        "claude-opus-5-6"
+      ],
+      "agent_error": false,
+      "agent_finished": true,
+      "download_seconds": 83,
+      "download_mb": 1884.3
+    },
+    {
+      "step": "2-search",
+      "success": true,
+      "seconds": 236.8,
+      "stopped_by_limit": null,
+      "tests": {
+        "tests": 10,
+        "failures": 0,
+        "reports": 1
+      },
+      "acceptance": {
+        "accepted": true,
+        "reason": null,
+        "checks": [
+          {
+            "name": "the instrumented tests are there",
+            "ok": true,
+            "detail": ""
+          },
+          {
+            "name": "installed, and empty at first start",
+            "ok": true,
+            "detail": ""
+          },
+          {
+            "name": "bookmarks are saved, the newest first",
+            "ok": true,
+            "detail": ""
+          },
+          {
+            "name": "what is not valid is refused",
+            "ok": true,
+            "detail": ""
+          },
+          {
+            "name": "a valid bookmark is saved after an invalid one",
+            "ok": true,
+            "detail": ""
+          },
+          {
+            "name": "a bookmark is deleted",
+            "ok": true,
+            "detail": ""
+          },
+          {
+            "name": "the bookmarks are kept after a restart",
+            "ok": true,
+            "detail": ""
+          },
+          {
+            "name": "a shared text fills the fields",
+            "ok": true,
+            "detail": ""
+          },
+          {
+            "name": "a shared text without subject",
+            "ok": true,
+            "detail": ""
+          },
+          {
+            "name": "the search filters on the title and the address",
+            "ok": true,
+            "detail": ""
+          },
+          {
+            "name": "the favorites come first, also after a restart",
+            "ok": true,
+            "detail": ""
+          },
+          {
+            "name": "a favorite is ordinary again",
+            "ok": true,
+            "detail": ""
+          },
+          {
+            "name": "an update keeps the bookmarks",
+            "ok": true,
+            "detail": ""
+          }
+        ]
+      },
+      "tokens": {
+        "input": 12,
+        "cache_write": 14507,
+        "cache_read": 299102,
+        "output": 8918,
+        "thinking": 1894,
+        "total": 322539
+      },
+      "tokens_complete": true,
+      "cost_usd": 0.35428439999999983,
+      "raw_model_usage": {
+        "claude-opus-5-6": {
+          "inputTokens": 42,
+          "outputTokens": 33225,
+          "thinkingTokens": 9209,
+          "cacheReadInputTokens": 845802,
+          "cacheCreationInputTokens": 64857,
+          "cacheCreationEphemeral5mInputTokens": 0,
+          "cacheCreationEphemeral1hInputTokens": 64857,
+          "webSearchRequests": 0,
+          "costUSD": 1.3526843999999998,
+          "contextWindow": 1000000,
+          "maxOutputTokens": 128000,
+          "canonicalModel": "claude-opus-5-6",
+          "provider": "firstParty",
+          "costBasis": "list"
+        }
+      },
+      "turns": 6,
+      "tool_calls": 4,
+      "tool_calls_by_name": {
+        "Bash": 3,
+        "Read": 1
+      },
+      "builds": 2,
+      "failed_builds": 0,
+      "build_seconds": 167.4,
+      "read_tokens_estimate": {
+        "build": 1312,
+        "other": 0,
+        "device": 27
+      },
+      "web_commands": [
+        "cd /work; cp dist/bookmarks-debug.apk /tmp/bookmarks-v1.apk\n(jeka android: emulator > /tmp/emu.log 2>&1 &)\nsed -i 's/^@android.versionCode=1/@android.versionCode=2/; s/^@project.version=1.0.0/@project.version=1.1.0/' jeka.properties\nsed -i 's|^    <string name=\"delete\">.*|&\\n    <string name=\"search",
+        "cd /work; A=~/.jeka/cache/android/sdk/platform-tools/adb\ntimeout 120 bash -c 'until grep -q \"Emulator ready\" /tmp/emu.log; do sleep 1; done'\nmkdir /tmp/lintcopy && cp -r jeka.properties jeka.project.deps src /tmp/lintcopy/\n(cd /tmp/lintcopy && jeka project: pack android: lint 2>&1 | tail -15 > /tmp/"
+      ],
+      "models": [
+        "claude-opus-5-6"
+      ],
+      "agent_error": false,
+      "agent_finished": true,
+      "download_seconds": 7,
+      "download_mb": 0.1
+    },
+    {
+      "step": "3-links",
+      "success": true,
+      "seconds": 222.5,
+      "stopped_by_limit": null,
+      "tests": {
+        "tests": 15,
+        "failures": 0,
+        "reports": 1
+      },
+      "acceptance": {
+        "accepted": true,
+        "reason": null,
+        "checks": [
+          {
+            "name": "the instrumented tests are there",
+            "ok": true,
+            "detail": ""
+          },
+          {
+            "name": "installed, and empty at first start",
+            "ok": true,
+            "detail": ""
+          },
+          {
+            "name": "bookmarks are saved, the newest first",
+            "ok": true,
+            "detail": ""
+          },
+          {
+            "name": "what is not valid is refused",
+            "ok": true,
+            "detail": ""
+          },
+          {
+            "name": "a valid bookmark is saved after an invalid one",
+            "ok": true,
+            "detail": ""
+          },
+          {
+            "name": "a bookmark is deleted",
+            "ok": true,
+            "detail": ""
+          },
+          {
+            "name": "the bookmarks are kept after a restart",
+            "ok": true,
+            "detail": ""
+          },
+          {
+            "name": "a shared text fills the fields",
+            "ok": true,
+            "detail": ""
+          },
+          {
+            "name": "a shared text without subject",
+            "ok": true,
+            "detail": ""
+          },
+          {
+            "name": "the search filters on the title and the address",
+            "ok": true,
+            "detail": ""
+          },
+          {
+            "name": "the favorites come first, also after a restart",
+            "ok": true,
+            "detail": ""
+          },
+          {
+            "name": "a favorite is ordinary again",
+            "ok": true,
+            "detail": ""
+          },
+          {
+            "name": "a link fills the fields",
+            "ok": true,
+            "detail": ""
+          },
+          {
+            "name": "an address is saved once",
+            "ok": true,
+            "detail": ""
+          },
+          {
+            "name": "the case of the path matters",
+            "ok": true,
+            "detail": ""
+          },
+          {
+            "name": "an update keeps the bookmarks",
+            "ok": true,
+            "detail": ""
+          }
+        ]
+      },
+      "tokens": {
+        "input": 10,
+        "cache_write": 11848,
+        "cache_read": 356309,
+        "output": 8605,
+        "thinking": 2407,
+        "total": 376772
+      },
+      "tokens_complete": true,
+      "cost_usd": 0.33818579999999976,
+      "raw_model_usage": {
+        "claude-opus-5-6": {
+          "inputTokens": 52,
+          "outputTokens": 41830,
+          "thinkingTokens": 11616,
+          "cacheReadInputTokens": 1202111,
+          "cacheCreationInputTokens": 76705,
+          "cacheCreationEphemeral5mInputTokens": 0,
+          "cacheCreationEphemeral1hInputTokens": 76705,
+          "webSearchRequests": 0,
+          "costUSD": 1.6908701999999995,
+          "contextWindow": 1000000,
+          "maxOutputTokens": 128000,
+          "canonicalModel": "claude-opus-5-6",
+          "provider": "firstParty",
+          "costBasis": "list"
+        }
+      },
+      "turns": 4,
+      "tool_calls": 3,
+      "tool_calls_by_name": {
+        "Bash": 3
+      },
+      "builds": 2,
+      "failed_builds": 0,
+      "build_seconds": 153.3,
+      "read_tokens_estimate": {
+        "build": 1484,
+        "device": 27
+      },
+      "web_commands": [
+        "cd /work; cp dist/bookmarks-debug.apk /tmp/bookmarks-v2.apk\n(jeka android: emulator > /tmp/emu.log 2>&1 &)\nsed -i 's/^@android.versionCode=2/@android.versionCode=3/; s/^@project.version=1.1.0/@project.version=1.2.0/' jeka.properties\ncat > /tmp/link.txt <<'E'\n            <!-- bookmarks://add?title=..",
+        "cd /work\ntimeout 120 bash -c 'until grep -q \"Emulator ready\" /tmp/emu.log; do sleep 1; done'\nmkdir /tmp/lintcopy && cp -r jeka.properties jeka.project.deps src /tmp/lintcopy/\n(cd /tmp/lintcopy && jeka project: pack android: lint 2>&1 | tail -6 > /tmp/lint.log) &\njeka project: pack android: connected"
+      ],
+      "models": [
+        "claude-opus-5-6"
+      ],
+      "agent_error": false,
+      "agent_finished": true,
+      "download_seconds": 8,
+      "download_mb": 0.1
+    },
+    {
+      "step": "4-reports",
+      "success": true,
+      "seconds": 456.5,
+      "stopped_by_limit": null,
+      "tests": {
+        "tests": 18,
+        "failures": 0,
+        "reports": 1
+      },
+      "acceptance": {
+        "accepted": true,
+        "reason": null,
+        "checks": [
+          {
+            "name": "the instrumented tests are there",
+            "ok": true,
+            "detail": ""
+          },
+          {
+            "name": "installed, and empty at first start",
+            "ok": true,
+            "detail": ""
+          },
+          {
+            "name": "bookmarks are saved, the newest first",
+            "ok": true,
+            "detail": ""
+          },
+          {
+            "name": "what is not valid is refused",
+            "ok": true,
+            "detail": ""
+          },
+          {
+            "name": "a valid bookmark is saved after an invalid one",
+            "ok": true,
+            "detail": ""
+          },
+          {
+            "name": "a bookmark is deleted",
+            "ok": true,
+            "detail": ""
+          },
+          {
+            "name": "the bookmarks are kept after a restart",
+            "ok": true,
+            "detail": ""
+          },
+          {
+            "name": "a shared text fills the fields",
+            "ok": true,
+            "detail": ""
+          },
+          {
+            "name": "a shared text without subject",
+            "ok": true,
+            "detail": ""
+          },
+          {
+            "name": "the search filters on the title and the address",
+            "ok": true,
+            "detail": ""
+          },
+          {
+            "name": "the favorites come first, also after a restart",
+            "ok": true,
+            "detail": ""
+          },
+          {
+            "name": "a favorite is ordinary again",
+            "ok": true,
+            "detail": ""
+          },
+          {
+            "name": "a link fills the fields",
+            "ok": true,
+            "detail": ""
+          },
+          {
+            "name": "an address is saved once",
+            "ok": true,
+            "detail": ""
+          },
+          {
+            "name": "the case of the path matters",
+            "ok": true,
+            "detail": ""
+          },
+          {
+            "name": "what is typed survives a rotation",
+            "ok": true,
+            "detail": ""
+          },
+          {
+            "name": "a text shared while the application is open",
+            "ok": true,
+            "detail": ""
+          },
+          {
+            "name": "a deletion is undone, at the same place",
+            "ok": true,
+            "detail": ""
+          },
+          {
+            "name": "a deletion that is not undone is kept",
+            "ok": true,
+            "detail": ""
+          },
+          {
+            "name": "an update keeps the bookmarks",
+            "ok": true,
+            "detail": ""
+          }
+        ]
+      },
+      "tokens": {
+        "input": 18,
+        "cache_write": 32962,
+        "cache_read": 769447,
+        "output": 15910,
+        "thinking": 5981,
+        "total": 818337
+      },
+      "tokens_complete": true,
+      "cost_usd": 0.7358574000000004,
+      "raw_model_usage": {
+        "claude-opus-5-6": {
+          "inputTokens": 70,
+          "outputTokens": 57740,
+          "thinkingTokens": 17597,
+          "cacheReadInputTokens": 1971558,
+          "cacheCreationInputTokens": 109667,
+          "cacheCreationEphemeral5mInputTokens": 0,
+          "cacheCreationEphemeral1hInputTokens": 109667,
+          "webSearchRequests": 0,
+          "costUSD": 2.4267276,
+          "contextWindow": 1000000,
+          "maxOutputTokens": 128000,
+          "canonicalModel": "claude-opus-5-6",
+          "provider": "firstParty",
+          "costBasis": "list"
+        }
+      },
+      "turns": 11,
+      "tool_calls": 8,
+      "tool_calls_by_name": {
+        "Bash": 6,
+        "Read": 2
+      },
+      "builds": 2,
+      "failed_builds": 0,
+      "build_seconds": 100.4,
+      "read_tokens_estimate": {
+        "build": 5905,
+        "other": 818,
+        "device": 27
+      },
+      "web_commands": [
+        "cd /work; timeout 150 bash -c 'until grep -q \"Emulator ready\" /tmp/emu.log; do sleep 1; done'; cp dist/bookmarks-debug.apk /tmp/bookmarks-v3.apk\ncat > /tmp/lib.sh <<'E'\nA=~/.jeka/cache/android/sdk/platform-tools/adb; P=com.example.bookmarks\ndump(){ echo \"== $1\"; $A shell uiautomator dump /sdcard/u.x",
+        "cd /work\nsed -i 's/^@android.versionCode=3/@android.versionCode=4/; s/^@project.version=1.2.0/@project.version=1.3.0/' jeka.properties\nsed -i 's|^    <string name=\"search\">.*|&\\n    <string name=\"undo\">Undo</string>\\n    <plurals name=\"deleted\">\\n        <item quantity=\"one\">%1$d bookmark deleted</i",
+        "cd /work; cp jeka-output/com.example.bookmarks.apk dist/bookmarks-debug.apk\ncat > /tmp/c1.sh <<'E'\n. /tmp/lib.sh; W=0.3\n$A uninstall $P >/dev/null\nfor v in 1 2; do $A install -r /tmp/bookmarks-v$v.apk >/dev/null; $A shell pm clear $P >/dev/null; rot 0; start; dump v$v >/dev/null; tap Title; $A shell"
+      ],
+      "models": [
+        "claude-opus-5-6"
+      ],
+      "agent_error": false,
+      "agent_finished": true,
+      "download_seconds": 7,
+      "download_mb": 0.2
+    }
+  ]
+}

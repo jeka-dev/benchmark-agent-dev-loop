@@ -1,0 +1,75 @@
+package com.example.bookmarks
+
+import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
+import org.junit.Assert.assertNull
+import org.junit.Assert.assertTrue
+import org.junit.Test
+
+class BookmarkRulesTest {
+    @Test
+    fun `an address starts with http or https`() {
+        assertTrue(isValidAddress("http://example.com"))
+        assertTrue(isValidAddress("https://example.com/a?b=c#d"))
+        assertFalse(isValidAddress(""))
+        assertFalse(isValidAddress("example.com"))
+        assertFalse(isValidAddress("ftp://example.com"))
+        assertFalse(isValidAddress("see https://example.com"))
+    }
+
+    @Test
+    fun `an address has at least one character after its scheme`() {
+        assertTrue(isValidAddress("http://a"))
+        assertFalse(isValidAddress("http://"))
+        assertFalse(isValidAddress("https://"))
+    }
+
+    @Test
+    fun `an address has no space`() {
+        assertFalse(isValidAddress("https://example.com/a b"))
+        assertFalse(isValidAddress("https:// example.com"))
+        assertFalse(isValidAddress("https://example.com\n"))
+    }
+
+    @Test
+    fun `a bookmark is kept without its leading and trailing spaces`() {
+        assertEquals(
+            NewBookmark("My page", "https://example.com"),
+            newBookmarkOrNull("  My page ", " https://example.com  "),
+        )
+    }
+
+    @Test
+    fun `a bookmark needs a title and a valid address`() {
+        assertNull(newBookmarkOrNull("", "https://example.com"))
+        assertNull(newBookmarkOrNull("   ", "https://example.com"))
+        assertNull(newBookmarkOrNull("My page", "example.com"))
+        assertNull(newBookmarkOrNull("My page", " https:// "))
+    }
+
+    @Test
+    fun `the first web address of a text is found`() {
+        assertEquals("https://example.com", firstWebAddress("https://example.com"))
+        assertEquals(
+            "http://first.example/a",
+            firstWebAddress("Look at\nhttp://first.example/a and https://second.example"),
+        )
+        assertEquals("https://example.com", firstWebAddress("http:// then https://example.com"))
+    }
+
+    @Test
+    fun `a text may have no web address`() {
+        assertNull(firstWebAddress(""))
+        assertNull(firstWebAddress("example.com"))
+        assertNull(firstWebAddress("It starts with https://..."))
+    }
+
+    @Test
+    fun `the punctuation around a web address is left out`() {
+        assertEquals("https://example.com/a", firstWebAddress("Read https://example.com/a."))
+        assertEquals("https://example.com/a", firstWebAddress("A page (https://example.com/a)!"))
+        assertEquals("https://example.com/a", firstWebAddress("<https://example.com/a>"))
+        assertEquals("https://example.com/a_(b)", firstWebAddress("https://example.com/a_(b), yes"))
+        assertEquals("https://example.com/?q=a", firstWebAddress("\"https://example.com/?q=a\""))
+    }
+}
