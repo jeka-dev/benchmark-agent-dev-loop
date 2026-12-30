@@ -3,7 +3,11 @@ import com.android.tools.r8.*; import com.android.tools.r8.origin.Origin;
 public class X {
   static List<Path> dex(Path d) throws Exception { try (var s=Files.walk(d)) { return s.filter(p->p.toString().endsWith(".dex")).sorted().toList(); } }
   public static void main(String[] a) { try { go(a); System.exit(0); } catch (Throwable t) { t.printStackTrace(); System.exit(1); } }
+  static String directives(String op, Object... args) throws Exception {
+    var n=new javax.management.ObjectName("com.sun.management:type=DiagnosticCommand");
+    return (String) java.lang.management.ManagementFactory.getPlatformMBeanServer().invoke(n, op, args.length==0?new Object[0]:new Object[]{args}, args.length==0?new String[0]:new String[]{String[].class.getName()}); }
   static void go(String[] a) throws Exception {
+    if (a.length>2) { Path f=Files.createTempFile("d",".json"); Files.writeString(f,"[{match: \"com/android/tools/r8/*.*\", c2: {Exclude: true}}]"); System.out.println("### directive: "+directives("compilerDirectivesAdd", f.toString()).trim()); }
     String mode=a[1]; List<List<String>> cmds=new ArrayList<>();
     for (String l: Files.readAllLines(Path.of(a[0]))) { int i=l.indexOf("d8 --"); if (i>=0 && l.contains("--intermediate")) cmds.add(new ArrayList<>(List.of(l.substring(i+3).trim().split(" ")))); }
     long t0=System.nanoTime(); Path out=Files.createTempDirectory("x"); int cpus=Runtime.getRuntime().availableProcessors();
