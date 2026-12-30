@@ -2,7 +2,8 @@ import java.nio.file.*; import java.util.*; import java.util.concurrent.*; impor
 import com.android.tools.r8.*; import com.android.tools.r8.origin.Origin;
 public class X {
   static List<Path> dex(Path d) throws Exception { try (var s=Files.walk(d)) { return s.filter(p->p.toString().endsWith(".dex")).sorted().toList(); } }
-  public static void main(String[] a) throws Exception {
+  public static void main(String[] a) { try { go(a); System.exit(0); } catch (Throwable t) { t.printStackTrace(); System.exit(1); } }
+  static void go(String[] a) throws Exception {
     String mode=a[1]; List<List<String>> cmds=new ArrayList<>();
     for (String l: Files.readAllLines(Path.of(a[0]))) { int i=l.indexOf("d8 --"); if (i>=0 && l.contains("--intermediate")) cmds.add(new ArrayList<>(List.of(l.substring(i+3).trim().split(" ")))); }
     long t0=System.nanoTime(); Path out=Files.createTempDirectory("x"); int cpus=Runtime.getRuntime().availableProcessors();
