@@ -1,0 +1,14 @@
+name: Temporary replay
+on: {push: {branches: [tmp-replay]}}
+permissions: {contents: read, actions: read}
+jobs:
+  replay:
+    runs-on: ubuntu-latest
+    timeout-minutes: 40
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/download-artifact@v8
+        with: {run-id: 52699269968, name: jeka-1, path: /tmp/r, github-token: "${{ github.token }}"}
+      - run: cd /tmp/r && tar xzf run.tgz
+      - run: ./android/setup_runner.sh
+      - run: python3 tmp-replay.py
