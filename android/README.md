@@ -105,16 +105,16 @@ machine (4 cores), without any agent. Median of 3 builds, in seconds, on 30 Dece
 
 | Change since the last build | JeKa | JeKa, not incremental | Gradle | Gradle, daemon stopped |
 |---|---:|---:|---:|---:|
-| First build, downloads included | 116.0 |  | 118.1 |  |
-| Clean build | 39.0 | 39.2 | 28.5 |  |
-| Nothing changed | 1.5 | 1.5 | 1.0 |  |
-| Body of a function | 14.0 | 36.6 | 3.4 | 19.5 |
-| A screen | 14.2 | 36.0 | 2.9 |  |
-| Field added to a class, used by a few files | 15.9 | 36.4 | 3.4 |  |
-| Field added to a class, used everywhere | 38.9 | 36.7 | 13.2 |  |
-| A unit test | 6.5 | 7.5 | 1.9 |  |
-| Compilation error | 3.4 | 13.1 | 1.2 |  |
-| Error corrected | 2.9 | 27.3 | 0.9 |  |
+| First build, downloads included | 113.6 |  | 119.9 |  |
+| Clean build | 43.0 | 41.9 | 30.0 |  |
+| Nothing changed | 1.8 | 1.8 | 1.2 |  |
+| Body of a function | 11.0 | 34.9 | 3.5 | 19.9 |
+| A screen | 11.4 | 35.3 | 3.5 |  |
+| Field added to a class, used by a few files | 13.5 | 35.8 | 4.1 |  |
+| Field added to a class, used everywhere | 42.1 | 39.5 | 15.0 |  |
+| A unit test | 6.9 | 7.9 | 2.0 |  |
+| Compilation error | 3.7 | 14.5 | 1.2 |  |
+| Error corrected | 3.4 | 29.8 | 1.0 |  |
 
 - **Gradle is faster at every build after the first one**: its daemon stays in memory, with a warm compiler. JeKa has none, on purpose.
   When the daemon of Gradle is stopped, as in a CI, JeKa is faster after a change in one file.
@@ -123,6 +123,8 @@ machine (4 cores), without any agent. Median of 3 builds, in seconds, on 30 Dece
   those of a clean build.
 - This measure found that JeKa failed to build an application of this size, short of room for compiled code
   ([jeka#755](https://github.com/jeka-dev/jeka/pull/755)). It is fixed in the version measured here.
+- The debug builds of JeKa dex only the classes that changed ([android-plugin#55](https://github.com/jeka-dev/android-plugin/pull/55)):
+  in both columns, 4 s less after a change in one file.
 - The code is generated: more regular than a real application.
 
 ## Success
