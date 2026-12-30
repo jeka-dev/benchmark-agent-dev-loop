@@ -26,6 +26,7 @@ sys.path[:0] = [str(HERE), str(HERE.parent)]
 import acceptance_android as acceptance  # noqa: E402
 import acceptance_bookmarks as bookmarks  # noqa: E402
 import acceptance_expenses as expenses  # noqa: E402
+import acceptance_flashcards as flashcards  # noqa: E402
 import acceptance_weather as weather  # noqa: E402
 import bench  # noqa: E402
 
@@ -125,10 +126,23 @@ def accept_bookmarks(app, out, step):
                                                          bookmarks.device_tests(app)))
 
 
+def accept_flashcards(app, out, step):
+    """Uses the application of dist on an emulator of the host, then updates the one of the step before."""
+    built = app / "dist/flashcards-debug.apk"
+    if not built.is_file():
+        return {"accepted": False, "reason": "missing: dist/flashcards-debug.apk", "checks": []}
+    apk = out / "app.apk"  # not committed: the next step installs its own over it
+    shutil.copy(built, apk)
+    before = out.parent / bench.STEPS[step - 2] / "app.apk" if step > 1 else None
+    return on_emulator(out, lambda device: flashcards.run(device, apk, step, before if before and before.exists() else None,
+                                                          bookmarks.device_tests(app)))
+
+
 # Files of each scenario: its prompts, its reference application, its acceptance test
 SCENARIOS = {"notes": ("scenario", "reference", accept_notes), "weather": ("scenario-weather", "reference-weather", accept_weather),
              "expenses": ("scenario-expenses", "reference-expenses", accept_expenses),
-             "bookmarks": ("scenario-bookmarks", "reference-bookmarks", accept_bookmarks)}
+             "bookmarks": ("scenario-bookmarks", "reference-bookmarks", accept_bookmarks),
+             "flashcards": ("scenario-flashcards", "reference-flashcards", accept_flashcards)}
 
 
 def configure(scenario="notes"):

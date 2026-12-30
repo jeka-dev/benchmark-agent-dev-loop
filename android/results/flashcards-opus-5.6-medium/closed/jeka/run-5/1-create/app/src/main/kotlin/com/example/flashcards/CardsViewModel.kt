@@ -1,0 +1,27 @@
+package com.example.flashcards
+
+import android.app.Application
+import androidx.lifecycle.AndroidViewModel
+import androidx.lifecycle.viewModelScope
+import kotlinx.coroutines.flow.SharingStarted
+import kotlinx.coroutines.flow.StateFlow
+import kotlinx.coroutines.flow.stateIn
+import kotlinx.coroutines.launch
+
+class CardsViewModel(application: Application) : AndroidViewModel(application) {
+    private val dao = (application as FlashcardsApplication).database.cardDao()
+
+    val cards: StateFlow<List<Card>> =
+        dao.observeAll().stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), emptyList())
+
+    /** Returns false, and adds nothing, when the question or the answer is blank. */
+    fun add(question: String, answer: String): Boolean {
+        val card = createCard(question, answer) ?: return false
+        viewModelScope.launch { dao.insert(card) }
+        return true
+    }
+
+    fun delete(card: Card) {
+        viewModelScope.launch { dao.delete(card) }
+    }
+}
