@@ -1,0 +1,43 @@
+package com.example.weather
+
+import androidx.lifecycle.ViewModel
+import androidx.lifecycle.viewModelScope
+import java.io.IOException
+import kotlinx.coroutines.Job
+import kotlinx.coroutines.ensureActive
+import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.StateFlow
+import kotlinx.coroutines.flow.asStateFlow
+import kotlinx.coroutines.flow.update
+import kotlinx.coroutines.launch
+
+data class WeatherState(val cities: List<City> = emptyList(), val noConnection: Boolean = false)
+
+/** Requests the cities when created, then on each [refresh]. */
+class WeatherViewModel(private val source: CitySource) : ViewModel() {
+
+    private val mutableState = MutableStateFlow(WeatherState())
+    val state: StateFlow<WeatherState> = mutableState.asStateFlow()
+
+    private var request: Job? = null
+
+    init {
+        refresh()
+    }
+
+    /** The last request wins: the answer of a former one, still pending, is ignored. */
+    fun refresh() {
+        request?.cancel()
+        request = viewModelScope.launch {
+            // A cancelled request can still end, with its answer or its own failure: hence ensureActive().
+            try {
+                val cities = source.cities().inAlphabeticalOrder()
+                ensureActive()
+                mutableState.value = WeatherState(cities)
+            } catch (_: IOException) {
+                ensureActive()
+                mutableState.update { it.copy(noConnection = true) }
+            }
+        }
+    }
+}

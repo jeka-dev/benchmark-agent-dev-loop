@@ -1,0 +1,97 @@
+package com.example.weather
+
+import java.io.IOException
+import kotlinx.coroutines.CompletableDeferred
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.ExperimentalCoroutinesApi
+import kotlinx.coroutines.NonCancellable
+import kotlinx.coroutines.test.UnconfinedTestDispatcher
+import kotlinx.coroutines.test.resetMain
+import kotlinx.coroutines.test.setMain
+import kotlinx.coroutines.withContext
+import org.junit.After
+import org.junit.Assert.assertEquals
+import org.junit.Before
+import org.junit.Test
+
+@OptIn(ExperimentalCoroutinesApi::class)
+class WeatherViewModelTest {
+
+    private val paris = City("Paris", 12.4)
+    private val oslo = City("Oslo", -3.0)
+
+    /** The requests received, that each test answers when it wants. */
+    private val requests = mutableListOf<CompletableDeferred<List<City>>>()
+
+    // As a blocking HTTP call, it goes to its end even when cancelled.
+    private val source = CitySource {
+        val answer = CompletableDeferred<List<City>>().also { requests += it }
+        withContext(NonCancellable) { answer.await() }
+    }
+
+    @Before
+    fun setMain() = Dispatchers.setMain(UnconfinedTestDispatcher())
+
+    @After
+    fun resetMain() = Dispatchers.resetMain()
+
+    private fun fail(request: Int) = requests[request].completeExceptionally(IOException("test"))
+
+    @Test
+    fun `requests the cities when it starts`() {
+        val viewModel = WeatherViewModel(source)
+        assertEquals(1, requests.size)
+        assertEquals(WeatherState(), viewModel.state.value)
+
+        requests[0].complete(listOf(paris, oslo))
+        assertEquals(WeatherState(listOf(oslo, paris)), viewModel.state.value)
+    }
+
+    @Test
+    fun `refresh replaces the cities`() {
+        val viewModel = WeatherViewModel(source)
+        requests[0].complete(listOf(paris, oslo))
+        viewModel.refresh()
+        requests[1].complete(listOf(paris.copy(temperature = 15.0)))
+        assertEquals(WeatherState(listOf(City("Paris", 15.0))), viewModel.state.value)
+    }
+
+    @Test
+    fun `a failure keeps the cities, and the next success clears it`() {
+        val viewModel = WeatherViewModel(source)
+        requests[0].complete(listOf(paris))
+        viewModel.refresh()
+        fail(1)
+        assertEquals(WeatherState(listOf(paris), noConnection = true), viewModel.state.value)
+
+        viewModel.refresh()
+        assertEquals("until the answer", true, viewModel.state.value.noConnection)
+        requests[2].complete(listOf(oslo))
+        assertEquals(WeatherState(listOf(oslo)), viewModel.state.value)
+    }
+
+    @Test
+    fun `a failure of the first request is shown`() {
+        val viewModel = WeatherViewModel(source)
+        fail(0)
+        assertEquals(WeatherState(noConnection = true), viewModel.state.value)
+    }
+
+    @Test
+    fun `a late answer to a former request is ignored`() {
+        val viewModel = WeatherViewModel(source)
+        viewModel.refresh()
+        requests[1].complete(listOf(oslo))
+        requests[0].complete(listOf(paris))
+        assertEquals(WeatherState(listOf(oslo)), viewModel.state.value)
+    }
+
+    @Test
+    fun `a late failure of a former request is ignored`() {
+        val viewModel = WeatherViewModel(source)
+        viewModel.refresh()
+        requests[1].complete(listOf(oslo))
+        fail(0)
+        assertEquals(WeatherState(listOf(oslo)), viewModel.state.value)
+    }
+}
