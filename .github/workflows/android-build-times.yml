@@ -1,9 +1,9 @@
 name: Android build times
 
-# No token needed: builds a generated application of 400 Kotlin files with each tool, on the same machine.
+# No token needed: builds generated applications of 400 files with each tool, on the same machine.
 on:
   pull_request:
-    paths: ["android/build_times.py", "android/large_app.py", "android/config.json", ".github/workflows/android-build-times.yml"]
+    paths: ["android/build_times.py", "android/large_app.py", "android/views_app.py", "android/config.json", ".github/workflows/android-build-times.yml"]
   workflow_dispatch:
 
 permissions:
@@ -13,8 +13,12 @@ jobs:
   times:
     runs-on: ubuntu-latest
     timeout-minutes: 90
+    strategy:
+      fail-fast: false
+      matrix:
+        app: [compose, views]
     steps:
       - uses: actions/checkout@v7
       - run: ./android/bench_android.py build --tools jeka gradle > /tmp/build.log 2>&1 || (tail -50 /tmp/build.log; exit 1)
-      - run: ./android/build_times.py --out /tmp/times
+      - run: ./android/build_times.py --app ${{ matrix.app }} --out /tmp/times
       - run: cat /tmp/times/report.md >> "$GITHUB_STEP_SUMMARY"
