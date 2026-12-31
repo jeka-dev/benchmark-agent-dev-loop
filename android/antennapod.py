@@ -82,7 +82,16 @@ def configure(cfg):
         tool.pop("note", None)
     # All the tests of a project of this size may take more than the 10 minutes of Claude Code
     bench.RUN_OPTIONS = [*bench.RUN_OPTIONS, "-e", "BASH_DEFAULT_TIMEOUT_MS=600000", "-e", "BASH_MAX_TIMEOUT_MS=1800000"]
-    bench.build_checks, bench.clean = build_checks, clean
+    bench.build_checks, bench.clean, bench.prepare = build_checks, clean, prepare
+
+
+def prepare(agent, tool):
+    """The project was just built and tested. The files of an image lose the precision of their dates, so that JeKa compiles
+    everything once more. No process is left running."""
+    command = f"{ALL_TESTS[tool]} && {APK[tool]} && {ALL_TESTS[tool]}" + (" && ./gradlew --stop" if tool == "gradle" else "")
+    r = bench.docker("exec", "-w", "/work", agent, "bash", "-c", command, check=False)
+    if r.returncode:
+        raise RuntimeError(f"the first build failed: {r.stdout[-2000:]}")
 
 
 def accept(app, out, step):
@@ -265,8 +274,9 @@ def smoke(cfg, tool):
             if r.returncode:
                 problems.append(f"{command}:\n{r.stdout[-5000:]}")
 
+        prepare(box, tool)
         print("In the closed network, nothing changed", flush=True)
-        for command in ("claude --version", APK[tool], ALL_TESTS[tool], ALL_TESTS[tool]):
+        for command in ("claude --version", APK[tool], ALL_TESTS[tool]):
             execute(command)
         for step in STEPS:
             print(f"Step {step}", flush=True)
