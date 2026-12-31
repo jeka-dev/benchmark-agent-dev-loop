@@ -27,6 +27,7 @@ SOURCES = "src/main/kotlin/com/example/large"
 JEKA = "jeka project: test pack"
 GRADLE = "./gradlew testDebugUnitTest assembleDebug"
 OFF = " -Djeka.kotlin.compiler.incremental=false"
+JAVA_ON = " -D@project.compilation.incremental=true"  # experimental, off by default
 
 
 def replace(root, path, old, new):
@@ -167,7 +168,8 @@ def measure(tool, runs, app):
         result.setdefault(column, {}).setdefault(line, []).append(round(seconds, 1))
         print(f"{column:28} {line:46} {seconds:6.1f} s", flush=True)
 
-    columns = [("JeKa", JEKA), ("JeKa, not incremental", JEKA + OFF)][:2 if app is ComposeApp else 1] if tool == "jeka" else [("Gradle", GRADLE)]
+    others = {ComposeApp: [("JeKa, not incremental", JEKA + OFF)], JavaApp: [("JeKa, incremental", JEKA + JAVA_ON)]}
+    columns = [("JeKa", JEKA), *others.get(app, [])] if tool == "jeka" else [("Gradle", GRADLE)]
     main = columns[0][0]
     if tool == "gradle":
         project.run("gradle -q wrapper")
@@ -198,7 +200,7 @@ def measure(tool, runs, app):
             note("Gradle, daemon stopped", "Body of a function", project.run(GRADLE))
     else:
         project.app.body(counter)
-        project.run(JEKA)
+        project.run(columns[-1][1] if app is JavaApp else JEKA)
         incremental = project.classes()
         project.run(JEKA + " --clean")
         clean = project.classes()
