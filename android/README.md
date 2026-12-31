@@ -4,8 +4,7 @@ What does it cost an AI agent, in tokens and in time, to create an Android appli
 [Android plugin](https://github.com/jeka-dev/android-plugin), and with Gradle and the Android Gradle plugin?
 
 **Status: on the five applications, JeKa uses fewer tokens than Gradle, and takes less time.** Medians of five runs per tool, with
-`claude-opus-5-6`, medium effort, JeKa was measured again on 31 December 2026,
-after its builds became incremental. Gradle, its versions and the prompts didn't change: its figures are those of the campaigns below.
+`claude-opus-5-6`, medium effort. JeKa was measured again on 31 December 2026, after its builds became incremental. Gradle, its versions and the prompts didn't change: its figures are those of the campaigns below.
 
 | Application | Tokens, JeKa / Gradle | Cost | Time | Successes |
 |---|---|---|---|---|
