@@ -178,6 +178,32 @@ machine, on 31 December 2026, with the settings above:
   the Compose application above, they are added to the constructor of data classes, which does affect the others.
 - Don't compare these times with those of the Compose application: it was measured on another machine.
 
+## An existing application: AntennaPod
+
+The five applications above start from nothing. In `--scenario antennapod`, the agent works on
+[AntennaPod](https://github.com/AntennaPod/AntennaPod), a real podcast player of 36 modules and more than 600 Java files. It makes five
+changes that its authors made in December 2026, in the same session ([prompts](scenario-antennapod)):
+
+| Step | Change of the authors | Checked with |
+|---|---|---|
+| 1 | Dates with old time zones ([#9031](https://github.com/AntennaPod/AntennaPod/pull/9031)) | 18 tests |
+| 2 | OkHttp 4.12 to 5.4 ([#8992](https://github.com/AntennaPod/AntennaPod/pull/8992)) | all the tests, the version in the APK |
+| 3 | Sleep timer listening to the accelerometer ([#9003](https://github.com/AntennaPod/AntennaPod/pull/9003)) | 5 tests |
+| 4 | Automatic download in the order of the queue ([#9091](https://github.com/AntennaPod/AntennaPod/pull/9091)) | 3 tests |
+| 5 | Links to an episode ([#8978](https://github.com/AntennaPod/AntennaPod/pull/8978)) | all the tests, 51 of them for this change |
+
+- **Same code**: with Gradle, the build of the authors, at the commit before these changes. With JeKa, its
+  [port](https://github.com/jeka-dev/port-AntennaPod). The check compares the two trees: only the build files differ. The Wear OS
+  application, which the port doesn't have, is left out of both.
+- **Hidden tests**: after each step, the project is built in a new container with the unit tests of the authors, which the agent doesn't
+  see. GitHub, where the solutions are, is out of the closed network.
+- **A machine in use**: unlike above, the SDK, the JDK and the dependencies are there, and the project was just built and tested, with
+  both tools. No process is left running: the first Gradle build starts its daemon.
+- **Same instructions**: a `CLAUDE.md` with the same rules, and the commands of each build tool.
+- JeKa runs all the tests of a module in one JVM, its default. The Gradle build of the authors starts one per test class.
+- The [check](../.github/workflows/android-check.yml), without any agent, verifies with both tools that the tests of the authors fail
+  before each change, and pass after it.
+
 ## Success
 
 After each step, the unit tests of the agent pass, and the [acceptance test](acceptance_android.py) passes: it installs the APK

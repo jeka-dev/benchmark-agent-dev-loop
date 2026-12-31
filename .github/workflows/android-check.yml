@@ -5,6 +5,11 @@ on:
   pull_request:
     paths: ["android/**", "bench.py", "gateway/**", ".github/workflows/android-check.yml"]
   workflow_dispatch:
+    inputs:
+      scenario:
+        description: Only this scenario
+        type: string
+        default: ""
 
 permissions:
   contents: read
@@ -12,16 +17,16 @@ permissions:
 jobs:
   smoke:
     runs-on: ubuntu-latest
-    timeout-minutes: 60
+    timeout-minutes: 120
     strategy:
       fail-fast: false
       matrix:
         tool: [jeka, gradle]
-        scenario: [notes, weather, expenses, bookmarks, flashcards]
+        scenario: ${{ fromJSON(inputs.scenario && format('["{0}"]', inputs.scenario) || '["notes","weather","expenses","bookmarks","flashcards","antennapod"]') }}
     steps:
       - uses: actions/checkout@v7
       - run: python3 -m unittest discover tests
       - name: Emulator of the acceptance test
         run: ./android/setup_runner.sh
-      - run: ./android/bench_android.py build --tools ${{ matrix.tool }}
+      - run: ./android/bench_android.py --scenario ${{ matrix.scenario }} build --tools ${{ matrix.tool }}
       - run: ./android/bench_android.py --scenario ${{ matrix.scenario }} smoke --tools ${{ matrix.tool }}

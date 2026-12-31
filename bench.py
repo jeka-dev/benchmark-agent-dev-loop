@@ -340,6 +340,10 @@ def downloads(log, start, end):
     return {"download_seconds": len({n["t"] for n in seen}), "download_mb": round(sum(n["bytes"] for n in seen) / 1e6, 1)}
 
 
+def prepare(agent, tool):
+    """What a scenario does in the container before the agent. Not measured."""
+
+
 def run_agent(cfg, tool, series, out):
     """One run: every step in the same container and the same session. Returns the results of the steps, None on API error."""
     rid = uuid.uuid4().hex[:8]
@@ -352,6 +356,7 @@ def run_agent(cfg, tool, series, out):
         hosts = [a for h in cfg["allowed_hosts"] for a in ("--add-host", f"{h}:{ip}")]
         env = [a for s in SECRETS if os.environ.get(s) for a in ("-e", s)]
         docker("run", "-d", "--init", "--name", agent, "--network", net, *RUN_OPTIONS, *hosts, *env, image(tool), "sleep", "infinity")
+        prepare(agent, tool)
         for n, step in enumerate(STEPS, 1):
             d = out / step
             d.mkdir()

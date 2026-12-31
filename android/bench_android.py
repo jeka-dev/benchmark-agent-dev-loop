@@ -6,7 +6,8 @@
   bench_android.py run    --campaign NAME    run what is missing in the campaign
   bench_android.py report --campaign NAME    write report.md and runs.csv
 
-`--scenario`, before the command: notes (Compose, Room), the default, or weather (XML views, network, editions, R8).
+`--scenario`, before the command: notes (Compose, Room), the default, weather (XML views, network, editions, R8)... or antennapod
+(changes in an existing application of 36 modules).
 
 Uses the harness of ../bench.py. Needs also /dev/kvm, and ANDROID_HOME with the emulator and the system image of the acceptance test.
 """
@@ -29,6 +30,7 @@ import acceptance_expenses as expenses  # noqa: E402
 import acceptance_flashcards as flashcards  # noqa: E402
 import acceptance_weather as weather  # noqa: E402
 import bench  # noqa: E402
+import antennapod  # noqa: E402
 
 TOOLS = ("jeka", "gradle")
 # Not builds: their time and output would be counted as such with JeKa, and not with adb.
@@ -142,14 +144,15 @@ def accept_flashcards(app, out, step):
 SCENARIOS = {"notes": ("scenario", "reference", accept_notes), "weather": ("scenario-weather", "reference-weather", accept_weather),
              "expenses": ("scenario-expenses", "reference-expenses", accept_expenses),
              "bookmarks": ("scenario-bookmarks", "reference-bookmarks", accept_bookmarks),
-             "flashcards": ("scenario-flashcards", "reference-flashcards", accept_flashcards)}
+             "flashcards": ("scenario-flashcards", "reference-flashcards", accept_flashcards),
+             "antennapod": ("scenario-antennapod", None, antennapod.accept)}
 
 
 def configure(scenario="notes"):
     """Makes the harness run this scenario."""
     global REFERENCE
     prompts, reference, accept = SCENARIOS[scenario]
-    REFERENCE = HERE / reference
+    REFERENCE = HERE / reference if reference else None
     bench.SCENARIO, bench.RESULTS, bench.PREFIX = HERE / prompts, HERE / "results", "agentbench-android"
     bench.STEPS = [p.stem for p in sorted(bench.SCENARIO.glob("[0-9]-*.md"))]
     bench.RUN_OPTIONS = ["--device", "/dev/kvm"]
@@ -157,7 +160,7 @@ def configure(scenario="notes"):
     bench.build_checks = lambda *_: []
 
 
-def build(cfg, tools):
+def build(cfg, tools, scenario="notes"):
     for target in [*tools, "gateway"]:
         tool = cfg["tools"].get(target, {})
         values = {"JAVA_VERSION": cfg["java_version"], "CLAUDE_CODE_VERSION": cfg["claude_code_version"],
@@ -167,6 +170,10 @@ def build(cfg, tools):
         print(f"== image {target}", flush=True)
         subprocess.run(["docker", "build", "--target", target, "-t", bench.image(target), *args, "-f", str(HERE / "Dockerfile"),
                         str(HERE.parent / "gateway")], check=True)
+        if scenario == "antennapod" and target != "gateway":
+            base = bench.image(target) + "-base"
+            subprocess.run(["docker", "tag", bench.image(target), base], check=True)
+            antennapod.build_image(target, base)
 
 
 SMOKE = {
@@ -189,6 +196,10 @@ SMOKE = {
 
 def smoke(cfg, tools, scenario):
     """The reference application with each tool, through the closed network: build, tests, emulator in the container, acceptance."""
+    if scenario == "antennapod":
+        for tool in tools:
+            antennapod.smoke(cfg, tool)
+        return
     failed = []
     for tool in tools:
         rid = uuid.uuid4().hex[:8]
@@ -256,7 +267,9 @@ def main():
     cfg = json.loads((HERE / "config.json").read_text(encoding="utf-8"))
     cfg["model"], cfg["effort"] = args.model or cfg["model"], args.effort or cfg["effort"]
     configure(args.scenario)
-    {"build": lambda: build(cfg, args.tools), "smoke": lambda: smoke(cfg, args.tools, args.scenario), "run": lambda: bench.run(cfg, args),
+    if args.scenario == "antennapod":
+        antennapod.configure(cfg)
+    {"build": lambda: build(cfg, args.tools, args.scenario), "smoke": lambda: smoke(cfg, args.tools, args.scenario), "run": lambda: bench.run(cfg, args),
      "plan": lambda: bench.print_plan(cfg, args), "report": lambda: bench.report(cfg, args)}[args.cmd]()
 
 
