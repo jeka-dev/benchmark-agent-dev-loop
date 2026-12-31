@@ -149,6 +149,32 @@ machine (4 cores), without any agent. Median of 3 builds, in seconds, on 30 Dece
   in both columns, 4 s less after a change in one file.
 - The code is generated: more regular than a real application.
 
+### The same application in Kotlin and in Java
+
+[`views_app.py`](views_app.py) generates another application twice, in Kotlin and in Java: 400 source files each, with the same packages,
+classes and members, and XML layouts, as Java has no Compose. 15,100 lines in Kotlin, 30,000 in Java. All the builds ran on the same
+machine, on 31 December 2026, with the settings above:
+
+| Change since the last build | Kotlin: JeKa | Kotlin: Gradle | Kotlin: Gradle, daemon stopped | Java: JeKa | Java: Gradle | Java: Gradle, daemon stopped |
+|---|---:|---:|---:|---:|---:|---:|
+| First build, downloads included | 47.6 | 50.9 |  | 26.2 | 35.4 |  |
+| Clean build | 20.4 | 13.7 |  | 5.6 | 7.0 |  |
+| Nothing changed | 0.8 | 0.8 |  | 0.9 | 0.8 |  |
+| Body of a function | 5.6 | 2.0 | 12.3 | 4.1 | 1.9 | 8.4 |
+| A screen | 6.0 | 2.1 |  | 4.1 | 1.9 |  |
+| Field added to a class, used by a few files | 5.6 | 2.1 |  | 4.0 | 2.5 |  |
+| Field added to a class, used everywhere | 5.7 | 2.0 |  | 4.0 | 2.6 |  |
+| A unit test | 3.9 | 1.4 |  | 1.3 | 1.3 |  |
+| Compilation error | 2.0 | 0.9 |  | 2.2 | 0.8 |  |
+| Error corrected | 1.6 | 0.7 |  | 2.7 | 0.7 |  |
+
+- **In Java, JeKa is faster than Gradle on a first build and on a clean one**, and takes about 2 s more after a change.
+- With JeKa, a change in Java compiles all the Java sources again: it takes the same time whatever the change. Gradle compiles the
+  affected ones only.
+- The fields are added in the body of the classes, with their accessors: the classes which use them don't need to be compiled again. In
+  the Compose application above, they are added to the constructor of data classes, which does affect the others.
+- Don't compare these times with those of the Compose application: it was measured on another machine.
+
 ## Success
 
 After each step, the unit tests of the agent pass, and the [acceptance test](acceptance_android.py) passes: it installs the APK
