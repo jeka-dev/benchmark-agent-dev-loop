@@ -1,0 +1,33 @@
+package com.example.bookmarks
+
+import android.content.Context
+import androidx.core.content.edit
+import org.json.JSONArray
+import org.json.JSONObject
+
+/** Keeps the bookmarks on the device, as a JSON array in the shared preferences. */
+class BookmarkStore(context: Context) {
+
+    private val preferences = context.getSharedPreferences("bookmarks", Context.MODE_PRIVATE)
+
+    fun load(): List<Bookmark> {
+        val array = JSONArray(preferences.getString(KEY, null) ?: return emptyList())
+        return List(array.length()) { index ->
+            val item = array.getJSONObject(index)
+            Bookmark(item.getLong("id"), item.getString("title"), item.getString("address"))
+        }
+    }
+
+    /** Returns once written, so that nothing is lost if the application is killed just after. */
+    fun save(bookmarks: List<Bookmark>) {
+        val array = JSONArray()
+        bookmarks.forEach {
+            array.put(JSONObject().put("id", it.id).put("title", it.title).put("address", it.address))
+        }
+        preferences.edit(commit = true) { putString(KEY, array.toString()) }
+    }
+
+    private companion object {
+        const val KEY = "bookmarks"
+    }
+}

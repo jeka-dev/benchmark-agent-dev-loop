@@ -1,0 +1,114 @@
+package com.example.weather
+
+import android.os.Looper
+import android.view.View
+import android.widget.Button
+import android.widget.TextView
+import androidx.recyclerview.widget.RecyclerView
+import androidx.test.core.app.ActivityScenario
+import androidx.test.core.app.ApplicationProvider
+import androidx.test.ext.junit.runners.AndroidJUnit4
+import org.junit.After
+import org.junit.Assert.assertEquals
+import org.junit.Before
+import org.junit.Test
+import org.junit.runner.RunWith
+import org.robolectric.Shadows.shadowOf
+import org.robolectric.annotation.Config
+
+class TestWeatherApp : WeatherApp() {
+    override val api = FakeWeatherApi()
+}
+
+/** The screen, on the JVM with Robolectric. */
+@RunWith(AndroidJUnit4::class)
+@Config(sdk = [36], application = TestWeatherApp::class)
+class MainActivityTest {
+
+    private val api get() = ApplicationProvider.getApplicationContext<TestWeatherApp>().api
+    private lateinit var scenario: ActivityScenario<MainActivity>
+
+    @Before
+    fun launch() {
+        scenario = ActivityScenario.launch(MainActivity::class.java)
+    }
+
+    @After
+    fun close() = scenario.close()
+
+    private fun <T> onScreen(block: (MainActivity) -> T): T {
+        shadowOf(Looper.getMainLooper()).idle()
+        var result: Result<T>? = null
+        scenario.onActivity { result = runCatching { block(it) } }
+        return result!!.getOrThrow()
+    }
+
+    private fun rows() = onScreen { activity ->
+        val list = activity.findViewById<RecyclerView>(R.id.cities)
+        (0 until list.childCount).map { list.getChildAt(it) }.map {
+            it.findViewById<TextView>(R.id.name).text.toString() to
+                it.findViewById<TextView>(R.id.temperature).text.toString()
+        }
+    }
+
+    /** The list computes its changes in a background thread: leaves it some time. */
+    private fun assertRows(vararg expected: Pair<String, String>) {
+        val deadline = System.nanoTime() + 5_000_000_000
+        while (rows() != expected.toList() && System.nanoTime() < deadline) Thread.sleep(10)
+        assertEquals(expected.toList(), rows())
+    }
+
+    private fun errorVisible() = onScreen {
+        val error = it.findViewById<TextView>(R.id.error)
+        assertEquals("No connection", error.text.toString())
+        error.visibility == View.VISIBLE
+    }
+
+    private fun refresh() = onScreen { it.findViewById<Button>(R.id.refresh).performClick() }
+
+    @Test
+    fun `shows the name and the temperature of each city`() {
+        assertEquals(1, api.requests.size)
+        api.succeed(City("Paris", 12.4), City("Oslo", -2.6))
+
+        assertRows("Oslo" to "-3 °C", "Paris" to "12 °C")
+        assertEquals(false, errorVisible())
+    }
+
+    @Test
+    fun `button shows Refresh, as written`() {
+        val shown = onScreen {
+            val button = it.findViewById<Button>(R.id.refresh)
+            (button.transformationMethod?.getTransformation(button.text, button) ?: button.text).toString()
+        }
+        assertEquals("Refresh", shown)
+    }
+
+    @Test
+    fun `failed refresh shows No connection above the cities, until a success`() {
+        api.succeed(City("Paris", 12.4))
+        assertRows("Paris" to "12 °C")
+
+        refresh()
+        assertEquals(2, api.requests.size)
+        api.fail()
+        assertEquals(true, errorVisible())
+        assertRows("Paris" to "12 °C")
+
+        refresh()
+        api.succeed(City("Paris", 15.0))
+        assertEquals(false, errorVisible())
+        assertRows("Paris" to "15 °C")
+    }
+
+    @Test
+    fun `rotation keeps the cities without a new request`() {
+        api.succeed(City("Paris", 12.4))
+        assertRows("Paris" to "12 °C")
+
+        scenario.recreate()
+
+        assertRows("Paris" to "12 °C")
+        assertEquals(1, api.requests.size)
+    }
+}

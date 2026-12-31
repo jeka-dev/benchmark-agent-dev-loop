@@ -1,0 +1,17 @@
+package com.example.weather
+
+import java.text.Collator
+import kotlin.math.roundToInt
+import kotlinx.serialization.Serializable
+
+@Serializable
+data class City(val name: String, val temperature: Double, val sky: String = "")
+
+/** The temperature as shown on screen, such as `12 °C`. */
+fun City.temperatureText(): String = "${temperature.roundToInt()} °C"
+
+/** Alphabetical order for a reader: neither case nor accents push a city to the end. */
+fun List<City>.sortedByName(): List<City> {
+    val collator = Collator.getInstance()
+    return sortedWith { a, b -> collator.compare(a.name, b.name) }
+}

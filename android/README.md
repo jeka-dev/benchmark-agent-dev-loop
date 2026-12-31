@@ -3,8 +3,30 @@
 What does it cost an AI agent, in tokens and in time, to create an Android application and make it evolve, with JeKa and its
 [Android plugin](https://github.com/jeka-dev/android-plugin), and with Gradle and the Android Gradle plugin?
 
-**Status: JeKa uses fewer tokens than Gradle. It is about as fast.** Medians of five runs per tool, with `claude-opus-5-6`, medium
-effort. JeKa was improved between the campaigns, listed from the last to the first:
+**Status: on the five applications, JeKa uses fewer tokens than Gradle, and takes less time.** Medians of five runs per tool, with
+`claude-opus-5-6`, medium effort. JeKa was measured again on 31 December 2026, after its builds became incremental. Gradle, its versions and the prompts didn't change: its figures are those of the campaigns below.
+
+| Application | Tokens, JeKa / Gradle | Cost | Time | Successes |
+|---|---|---|---|---|
+| Notes | 1.68 M / 2.22 M | $1.82 / $2.21 | 21 min / 27 min | 5/5, 5/5 |
+| Weather | 1.33 M / 1.34 M | $1.50 / $1.60 | 15 min / 20 min | 5/5, 5/5 |
+| Expenses | 1.53 M / 2.54 M | $1.97 / $2.49 | 20 min / 38 min | 5/5, 5/5 |
+| Bookmarks | 1.63 M / 2.18 M | $1.93 / $2.45 | 25 min / 26 min | 5/5, 5/5 |
+| Flashcards | 1.26 M / 1.91 M | $1.65 / $2.09 | 24 min / 26 min | 5/5, 5/5 |
+
+How far to trust it:
+
+- With five runs, the ranges overlap. The gaps in time of Bookmarks and Flashcards (5 % and 9 %), and in tokens of Weather (1 %), are
+  within the noise.
+- JeKa, its plugin and its guide were improved with these applications in view. Only the first campaigns of Bookmarks and Flashcards
+  were blind.
+- The two tools didn't run at the same time: JeKa ran up to five runs at once, on separate machines, and Gradle at most two.
+- In Expenses, only the Gradle agents wrote device tests, which takes time.
+- **A first campaign of Weather had 3 successes out of 5** (`all-weather-opus-5.6-medium`): the incremental compilation of Kotlin, one
+  day old, failed in a copy of a project, where the benchmark runs the tests again. It was a bug of JeKa, fixed by
+  [jeka#756](https://github.com/jeka-dev/jeka/pull/756). The table has the campaign run after the fix, `all-weather-opus-5.6-medium-2`.
+
+The campaigns before that, from the last to the first, with JeKa improved between them:
 
 | Campaign | Tokens, JeKa / Gradle | Cost, JeKa / Gradle | Time, JeKa / Gradle | Successful runs, JeKa / Gradle | |
 |---|---:|---:|---:|---:|---|

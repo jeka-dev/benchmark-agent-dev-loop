@@ -1,0 +1,33 @@
+package com.example.weather
+
+import org.junit.Assert.assertEquals
+import org.junit.Test
+
+class CityTest {
+
+    private fun text(temperature: Double) = City("Paris", temperature).temperatureText
+
+    @Test
+    fun `temperature is rounded to the nearest integer`() {
+        assertEquals("12 °C", text(12.4))
+        assertEquals("13 °C", text(12.5))
+        assertEquals("13 °C", text(12.6))
+        assertEquals("20 °C", text(20.0))
+    }
+
+    @Test
+    fun `temperature below zero is rounded to the nearest integer`() {
+        assertEquals("-3 °C", text(-3.4))
+        assertEquals("-4 °C", text(-3.6))
+        assertEquals("0 °C", text(-0.4))
+    }
+
+    @Test
+    fun `cities are in alphabetical order whatever the case and the accents`() {
+        val cities = listOf("Zurich", "Évry", "paris", "Oslo", "Fes", "Amiens").map { City(it, 1.0) }
+        assertEquals(
+            listOf("Amiens", "Évry", "Fes", "Oslo", "paris", "Zurich"),
+            cities.inAlphabeticalOrder().map { it.name },
+        )
+    }
+}
