@@ -255,15 +255,18 @@ def smoke(cfg, tool):
         project(tool, app)
 
         def execute(command):
-            r = subprocess.run(["docker", "exec", "-w", "/work", box, "bash", "-c", f"time ({command})"], stdout=subprocess.PIPE,
+            r = subprocess.run(["docker", "exec", "-w", "/work", box, "bash", "-c", f"time {{ {command}; }}"], stdout=subprocess.PIPE,
                                stderr=subprocess.STDOUT, text=True, errors="replace")
             took = re.search(r"real\s+(\S+)", r.stdout)
-            print(f"  {command}: exit code {r.returncode}, {took and took[1]}", flush=True)
+            seen = {k: len(re.findall(k, r.stdout)) for k in ("compiled successfully", "classes are up to date", "TESTS PASSED",
+                                                              "Tests are up to date", r"\d+ executed", r"\d+ up-to-date")}
+            print(f"  {command}: exit code {r.returncode}, {took and took[1]}, { {k: n for k, n in seen.items() if n} }",
+                  *re.findall(r"\d+ actionable tasks.*", r.stdout), flush=True)
             if r.returncode:
                 problems.append(f"{command}:\n{r.stdout[-5000:]}")
 
         print("In the closed network, nothing changed", flush=True)
-        for command in ("claude --version", APK[tool], ALL_TESTS[tool]):
+        for command in ("claude --version", APK[tool], ALL_TESTS[tool], ALL_TESTS[tool]):
             execute(command)
         for step in STEPS:
             print(f"Step {step}", flush=True)
