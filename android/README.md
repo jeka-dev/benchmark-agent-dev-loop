@@ -3,28 +3,44 @@
 What does it cost an AI agent, in tokens and in time, to create an Android application and make it evolve, with JeKa and its
 [Android plugin](https://github.com/jeka-dev/android-plugin), and with Gradle and the Android Gradle plugin?
 
-**Status: on the five applications, JeKa uses fewer tokens than Gradle, and takes less time.** Medians of five runs per tool, with
-`claude-opus-5-6`, medium effort. JeKa was measured again on 31 December 2026, after its builds became incremental. Gradle, its versions and the prompts didn't change: its figures are those of the campaigns below.
+**Status: to create an application and make it evolve, JeKa uses fewer tokens than Gradle, and takes less time. On a large existing
+application, it costs more** ([AntennaPod](#an-existing-application-antennapod)).
 
-| Application | Tokens, JeKa / Gradle | Cost | Time | Successes |
-|---|---|---|---|---|
-| Notes | 1.68 M / 2.22 M | $1.82 / $2.21 | 21 min / 27 min | 5/5, 5/5 |
-| Weather | 1.33 M / 1.34 M | $1.50 / $1.60 | 15 min / 20 min | 5/5, 5/5 |
-| Expenses | 1.53 M / 2.54 M | $1.97 / $2.49 | 20 min / 38 min | 5/5, 5/5 |
-| Bookmarks | 1.63 M / 2.18 M | $1.93 / $2.45 | 25 min / 26 min | 5/5, 5/5 |
-| Flashcards | 1.26 M / 1.91 M | $1.65 / $2.09 | 24 min / 26 min | 5/5, 5/5 |
+Medians with `claude-opus-5-6`, medium effort: ten runs with JeKa, five with Gradle. All the runs succeeded.
+
+| Application | Tokens, JeKa / Gradle | Cost | Time |
+|---|---|---|---|
+| Notes | 1.61 M / 2.22 M | $1.75 / $2.21 | 21 min / 27 min |
+| Weather | 1.33 M / 1.34 M | $1.47 / $1.60 | 15 min / 20 min |
+| Expenses | 1.53 M / 2.54 M | $1.89 / $2.49 | 20 min / 38 min |
+| Bookmarks | 1.76 M / 2.18 M | $2.14 / $2.45 | 25 min / 26 min |
+| Flashcards | 1.40 M / 1.91 M | $1.79 / $2.09 | 22 min / 26 min |
+
+The ten runs of JeKa are two campaigns of five, `all-*` on 31 December 2026, after its builds became incremental, and `2027-01-01-*` the
+day after, with the fixes and the documentation that AntennaPod led to. Gradle, its versions and the prompts didn't change: its figures
+are those of the campaigns below.
+
+| Application | JeKa, 31 December | JeKa, 1 January |
+|---|---|---|
+| Notes | 1.68 M, $1.82, 21 min | 1.61 M, $1.66, 19 min |
+| Weather | 1.33 M, $1.50, 15 min | 1.20 M, $1.43, 16 min |
+| Expenses | 1.53 M, $1.97, 20 min | 1.54 M, $1.80, 23 min |
+| Bookmarks | 1.63 M, $1.93, 25 min | 1.91 M, $2.22, 25 min |
+| Flashcards | 1.26 M, $1.65, 24 min | 1.54 M, $1.93, 21 min |
+
+**The changes made in between show no effect on these applications**: three cost 5 to 9 % less, two cost 15 and 17 % more. That is how
+much the median of five runs moves by itself, which is why the first table has the ten runs.
 
 How far to trust it:
 
-- With five runs, the ranges overlap. The gaps in time of Bookmarks and Flashcards (5 % and 9 %), and in tokens of Weather (1 %), are
-  within the noise.
+- With so few runs, the ranges overlap. The gaps in time of Bookmarks (5 %), and in tokens of Weather (1 %), are within the noise.
 - JeKa, its plugin and its guide were improved with these applications in view. Only the first campaigns of Bookmarks and Flashcards
   were blind.
 - The two tools didn't run at the same time: JeKa ran up to five runs at once, on separate machines, and Gradle at most two.
 - In Expenses, only the Gradle agents wrote device tests, which takes time.
 - **A first campaign of Weather had 3 successes out of 5** (`all-weather-opus-5.6-medium`): the incremental compilation of Kotlin, one
   day old, failed in a copy of a project, where the benchmark runs the tests again. It was a bug of JeKa, fixed by
-  [jeka#756](https://github.com/jeka-dev/jeka/pull/756). The table has the campaign run after the fix, `all-weather-opus-5.6-medium-2`.
+  [jeka#756](https://github.com/jeka-dev/jeka/pull/756). The tables have the campaign run after the fix, `all-weather-opus-5.6-medium-2`.
 
 The campaigns before that, from the last to the first, with JeKa improved between them:
 
@@ -206,26 +222,38 @@ changes that its authors made in December 2026, in the same session ([prompts](s
 
 ### Results on AntennaPod
 
-Campaign [2027-01-01-antennapod](results/2027-01-01-antennapod/report.md): median of 5 runs per tool, all successful.
+**JeKa costs about 10 % more than Gradle, and takes less time**, after the improvements that the first campaign led to:
 
-| | JeKa | Gradle |
-|---|---:|---:|
-| Cost | $4.23 (4.10 – 4.67) | **$3.41** (3.03 – 4.31) |
-| Tokens | 5.2 M | **3.3 M** |
-| Time, end to end | 16.6 min | 17.1 min |
-| of which build commands | 9.8 min | 11.0 min |
-| Builds | 21 | 12 |
+| | JeKa, first campaign | JeKa, after the improvements | Gradle |
+|---|---:|---:|---:|
+| Cost | $4.23 (4.10 – 4.67) | $3.74 (3.66 – 3.88) | **$3.41** (3.03 – 4.31) |
+| Tokens | 5.2 M | 4.1 M | **3.3 M** |
+| Time, end to end | 16.6 min | **14.1 min** | 17.1 min |
+| of which build commands | 9.8 min | 6.9 min | 11.0 min |
+| Builds | 21 | 12 | 12 |
+| Successful runs | 5/5 | 4/5 | 5/5 |
 
-- **On this existing application, JeKa costs 24% more than Gradle**, for the same time. It was cheaper on the five applications created
-  from nothing.
+- **What changed**, in the campaign [2027-01-01-antennapod-doc](results/2027-01-01-antennapod-doc/report.md): JeKa documents how it chooses
+  between the variants of a Kotlin Multiplatform library, and shows them in its dependency tree
+  ([jeka#781](https://github.com/jeka-dev/jeka/pull/781)), the guide of the plugin says it too, the plugin doesn't compile the unchanged
+  tests again ([android-plugin#59](https://github.com/jeka-dev/android-plugin/pull/59)), and the bug below is fixed.
+- **These improvements were made with this scenario in view**, and measured on it again: the gap may be wider on another application.
+- **The failed run of JeKa is one for the rule, not for the code.** The agent made a test fail on purpose, to prove that it finds the bug,
+  then ran the final tests in a copy: the red report stayed in the project. All the hidden tests pass. The rule was set before the runs, so
+  the run counts as failed. The medians are those of the four others; this one cost $3.55, in 16.0 min.
+
+The first campaign, [2027-01-01-antennapod](results/2027-01-01-antennapod/report.md), had 5 runs per tool, all successful. Gradle wasn't run
+again since.
+
+- **JeKa cost 24 % more than Gradle**, for the same time.
 - **A bug of the Android plugin hit 4 JeKa runs out of 5.** When the agent built a copy of the project at the same time, as to compare with
   and without its fix, a module went missing from the classpath, and the next builds kept failing until the agent found the cached file to
   delete. Fixed since in [android-plugin#57](https://github.com/jeka-dev/android-plugin/pull/57): these runs don't have the fix.
 - **The bug isn't the reason of the gap.** With the fix, no run met it again, and the cost is the same: $4.21 (3.80 – 4.31), 5.3 M tokens,
   16.2 min, median of 3 runs ([campaign](results/2027-01-01-antennapod-aar-fix/report.md)). The fourth one never started its agent: the
-  preparation of its machine was blocked, most likely by Maven Central asking to wait
-  ([jeka#780](https://github.com/jeka-dev/jeka/pull/780)).
-- **The agents look for answers in the documentation of JeKa.** To upgrade OkHttp, they read it several times to know how JeKa chooses
+  preparation of its machine was blocked, because Maven Central asked to wait 18,281 seconds, five hours, and JeKa did so without a word.
+  It now waits two minutes at most, and says why ([jeka#780](https://github.com/jeka-dev/jeka/pull/780)).
+- **The agents looked for answers in the documentation of JeKa.** To upgrade OkHttp, they read it several times to know how JeKa chooses
   between the Android and the JVM artifacts of a library, and one unzipped the sources of the plugin. With Gradle, they know. What they
   read stays in the context, and is paid again at each of the following turns. They also make more turns: 55 to 60, instead of 40.
 - One Gradle run was started again: Maven Central refused a download (HTTP 429) while its machine was prepared, before the agent.
