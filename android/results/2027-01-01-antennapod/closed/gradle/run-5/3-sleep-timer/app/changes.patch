@@ -1,0 +1,233 @@
+diff --git a/gradle/libs.versions.toml b/gradle/libs.versions.toml
+index 56a8426..cd3e71e 100644
+--- a/gradle/libs.versions.toml
++++ b/gradle/libs.versions.toml
+@@ -6,7 +6,7 @@ wear-compose = "1.6.0"
+ compose = "1.7.5"
+ lifecycle-runtime-compose = "2.8.7"
+ glide = "4.16.0"
+-okhttp = "4.12.0"
++okhttp = "5.4.0"
+ espresso = "3.5.0"
+ androidx-test = "1.5.0"
+ 
+diff --git a/net/common/src/main/java/de/danoeh/antennapod/net/common/RedirectChecker.java b/net/common/src/main/java/de/danoeh/antennapod/net/common/RedirectChecker.java
+index 50f59b9..495b318 100644
+--- a/net/common/src/main/java/de/danoeh/antennapod/net/common/RedirectChecker.java
++++ b/net/common/src/main/java/de/danoeh/antennapod/net/common/RedirectChecker.java
+@@ -6,7 +6,6 @@ import androidx.annotation.NonNull;
+ import androidx.annotation.Nullable;
+ import okhttp3.Request;
+ import okhttp3.Response;
+-import okhttp3.internal.http.StatusLine;
+ 
+ import java.io.IOException;
+ import java.net.HttpURLConnection;
+@@ -15,6 +14,7 @@ import java.util.Collections;
+ 
+ public abstract class RedirectChecker {
+     private static final String TAG = "RedirectChecker";
++    private static final int HTTP_PERM_REDIRECT = 308;
+ 
+     @Nullable
+     public static String getNewUrlIfPermanentRedirect(Response response) {
+@@ -31,7 +31,7 @@ public abstract class RedirectChecker {
+         int firstCode = responses.get(0).code();
+         String firstUrl = responses.get(0).request().url().toString();
+         String secondUrl = responses.get(1).request().url().toString();
+-        if (firstCode == HttpURLConnection.HTTP_MOVED_PERM || firstCode == StatusLine.HTTP_PERM_REDIRECT) {
++        if (firstCode == HttpURLConnection.HTTP_MOVED_PERM || firstCode == HTTP_PERM_REDIRECT) {
+             Log.d(TAG, "Detected permanent redirect from " + firstUrl + " to " + secondUrl);
+             return secondUrl;
+         } else if (secondUrl.equals(firstUrl.replace("http://", "https://"))) {
+diff --git a/parser/feed/src/main/java/de/danoeh/antennapod/parser/feed/util/DateUtils.java b/parser/feed/src/main/java/de/danoeh/antennapod/parser/feed/util/DateUtils.java
+index 331741b..85aa973 100644
+--- a/parser/feed/src/main/java/de/danoeh/antennapod/parser/feed/util/DateUtils.java
++++ b/parser/feed/src/main/java/de/danoeh/antennapod/parser/feed/util/DateUtils.java
+@@ -42,6 +42,10 @@ public abstract class DateUtils {
+         date = date.replaceAll("CEST$", "+0200");
+         date = date.replaceAll("CET$", "+0100");
+ 
++        // RFC 822 also allows "UT" and the single-letter military zones (there is no "J"). RFC 2822 says to
++        // treat the military ones as "-0000". ISO 8601 dates have no space before the time, and are not affected.
++        date = date.replaceAll("(?i)( \\d{1,2}:\\d{2}(:\\d{2})?) ?(UT|[A-IK-Z])$", "$1 +0000");
++
+         // some generators use "Sept" for September
+         date = date.replaceAll("\\bSept\\b", "Sep");
+ 
+diff --git a/parser/feed/src/test/java/de/danoeh/antennapod/parser/feed/element/util/DateUtilsTest.java b/parser/feed/src/test/java/de/danoeh/antennapod/parser/feed/element/util/DateUtilsTest.java
+index 874a47c..217ec10 100644
+--- a/parser/feed/src/test/java/de/danoeh/antennapod/parser/feed/element/util/DateUtilsTest.java
++++ b/parser/feed/src/test/java/de/danoeh/antennapod/parser/feed/element/util/DateUtilsTest.java
+@@ -9,6 +9,7 @@ import java.util.GregorianCalendar;
+ import java.util.TimeZone;
+ 
+ import static org.junit.Assert.assertEquals;
++import static org.junit.Assert.assertNull;
+ 
+ /**
+  * Unit test for {@link DateUtils}.
+@@ -181,4 +182,32 @@ public class DateUtilsTest {
+         final Date actual = DateUtils.parse("Sun 01 Mar 2015 01:00:00 GMT-0400 (EDT)");
+         assertEquals(expected, actual);
+     }
++
++    @Test
++    public void testParseDateWithUniversalTime() {
++        GregorianCalendar exp = new GregorianCalendar(2026, Calendar.DECEMBER, 17, 0, 41, 0);
++        exp.setTimeZone(TimeZone.getTimeZone("UTC"));
++        Date expected = exp.getTime();
++        assertEquals(expected, DateUtils.parse("Thu, 17 Dec 2026 00:41:00 UT"));
++        assertEquals(expected, DateUtils.parse("Thu, 17 Dec 2026 00:41:00 Z"));
++        assertEquals(expected, DateUtils.parse("Thu, 17 Dec 2026 00:41:00Z"));
++        assertEquals(expected, DateUtils.parse("Thu, 17 Dec 2026 00:41:00 ut"));
++        assertEquals(expected, DateUtils.parse("Thu, 17 Dec 2026 00:41 UT"));
++        assertEquals(expected, DateUtils.parse("17 Dec 2026 00:41:00 UT"));
++        assertEquals(expected, DateUtils.parse("17 Dec 26 00:41 Z"));
++        assertEquals(expected, DateUtils.parse("Fri, 17 Dec 2026 00:41:00 UT")); // actually a Thursday
++        assertEquals(expected, DateUtils.parse("Thu, 17 Dec 2026 00:41:00 UTC"));
++        assertEquals(expected, DateUtils.parse("2026-12-17T00:41:00Z"));
++    }
++
++    @Test
++    public void testParseDateWithMilitaryTimezone() {
++        GregorianCalendar exp = new GregorianCalendar(2026, Calendar.DECEMBER, 17, 0, 41, 0);
++        exp.setTimeZone(TimeZone.getTimeZone("UTC"));
++        Date expected = exp.getTime();
++        for (char zone : "ABCDEFGHIKLMNOPQRSTUVWXY".toCharArray()) {
++            assertEquals("Zone " + zone, expected, DateUtils.parse("Thu, 17 Dec 2026 00:41:00 " + zone));
++        }
++        assertNull(DateUtils.parse("Thu, 17 Dec 2026 00:41:00 J"));
++    }
+ }
+diff --git a/playback/service/src/main/java/de/danoeh/antennapod/playback/service/internal/ClockSleepTimer.java b/playback/service/src/main/java/de/danoeh/antennapod/playback/service/internal/ClockSleepTimer.java
+index 8eb87f3..04e4009 100644
+--- a/playback/service/src/main/java/de/danoeh/antennapod/playback/service/internal/ClockSleepTimer.java
++++ b/playback/service/src/main/java/de/danoeh/antennapod/playback/service/internal/ClockSleepTimer.java
+@@ -117,10 +117,7 @@ public class ClockSleepTimer implements SleepTimer {
+         timeLeft = 0;
+         EventBus.getDefault().unregister(this);
+ 
+-        if (shakeListener != null) {
+-            shakeListener.pause();
+-        }
+-        shakeListener = null;
++        stopListeningForShakes();
+         EventBus.getDefault().postSticky(SleepTimerUpdatedEvent.cancelled());
+     }
+ 
+@@ -137,6 +134,14 @@ public class ClockSleepTimer implements SleepTimer {
+     public void updateRemainingTime(long waitingTimeOrEpisodes) {
+         this.timeLeft = waitingTimeOrEpisodes;
+         hasVibrated = false;
++        stopListeningForShakes(); // Starts again when the timer is about to expire
++    }
++
++    private void stopListeningForShakes() {
++        if (shakeListener != null) {
++            shakeListener.pause();
++        }
++        shakeListener = null;
+     }
+ 
+     @Override
+diff --git a/playback/service/src/test/java/de/danoeh/antennapod/playback/service/internal/ClockSleepTimerTest.java b/playback/service/src/test/java/de/danoeh/antennapod/playback/service/internal/ClockSleepTimerTest.java
+index 3a5f1e0..bf8770c 100644
+--- a/playback/service/src/test/java/de/danoeh/antennapod/playback/service/internal/ClockSleepTimerTest.java
++++ b/playback/service/src/test/java/de/danoeh/antennapod/playback/service/internal/ClockSleepTimerTest.java
+@@ -2,6 +2,8 @@ package de.danoeh.antennapod.playback.service.internal;
+ 
+ import android.content.Context;
+ import android.content.ContextWrapper;
++import android.hardware.SensorEventListener;
++import android.hardware.SensorManager;
+ import de.danoeh.antennapod.event.playback.PlaybackPositionEvent;
+ import de.danoeh.antennapod.storage.preferences.SleepTimerPreferences;
+ import org.greenrobot.eventbus.EventBus;
+@@ -9,11 +11,19 @@ import org.junit.After;
+ import org.junit.Before;
+ import org.junit.Test;
+ import org.junit.runner.RunWith;
++import org.mockito.ArgumentCaptor;
+ import org.robolectric.RobolectricTestRunner;
+ import org.robolectric.RuntimeEnvironment;
+ 
+ import static org.junit.Assert.assertEquals;
+ import static org.junit.Assert.assertFalse;
++import static org.mockito.ArgumentMatchers.any;
++import static org.mockito.ArgumentMatchers.anyInt;
++import static org.mockito.Mockito.mock;
++import static org.mockito.Mockito.never;
++import static org.mockito.Mockito.times;
++import static org.mockito.Mockito.verify;
++import static org.mockito.Mockito.when;
+ 
+ @RunWith(RobolectricTestRunner.class)
+ public class ClockSleepTimerTest {
+@@ -75,6 +85,66 @@ public class ClockSleepTimerTest {
+         assertEquals(2, ((CountingClockSleepTimer) timer).vibrations);
+     }
+ 
++    @Test
++    public void stopsListeningForShakesAfterReset() {
++        final SensorManager sensorManager = mockSensorManager();
++        timer.start(60000);
++        timer.updateRemainingTime(5000);
++        timer.playbackPositionUpdate(new PlaybackPositionEvent(0, 60000));
++        SensorEventListener listener = verifyStartedListening(sensorManager, 1);
++        verify(sensorManager, never()).unregisterListener(any(SensorEventListener.class));
++
++        timer.reset();
++        verify(sensorManager).unregisterListener(listener);
++
++        timer.playbackPositionUpdate(new PlaybackPositionEvent(0, 60000));
++        verifyStartedListening(sensorManager, 1);
++
++        timer.updateRemainingTime(5000);
++        timer.playbackPositionUpdate(new PlaybackPositionEvent(0, 60000));
++        verifyStartedListening(sensorManager, 2);
++    }
++
++    @Test
++    public void stopsListeningForShakesAfterExtending() {
++        final SensorManager sensorManager = mockSensorManager();
++        timer.start(5000);
++        timer.playbackPositionUpdate(new PlaybackPositionEvent(0, 60000));
++        SensorEventListener listener = verifyStartedListening(sensorManager, 1);
++        verify(sensorManager, never()).unregisterListener(any(SensorEventListener.class));
++
++        timer.updateRemainingTime(60000);
++        verify(sensorManager).unregisterListener(listener);
++
++        timer.playbackPositionUpdate(new PlaybackPositionEvent(0, 60000));
++        verifyStartedListening(sensorManager, 1);
++
++        timer.updateRemainingTime(5000);
++        timer.playbackPositionUpdate(new PlaybackPositionEvent(0, 60000));
++        verifyStartedListening(sensorManager, 2);
++    }
++
++    /**
++     * Replaces the timer with one that has an accelerometer.
++     */
++    private SensorManager mockSensorManager() {
++        SensorManager sensorManager = mock(SensorManager.class);
++        when(sensorManager.registerListener(any(SensorEventListener.class), any(), anyInt())).thenReturn(true);
++        timer = new ClockSleepTimer(new ContextWrapper(RuntimeEnvironment.getApplication()) {
++            @Override
++            public Object getSystemService(String name) {
++                return Context.SENSOR_SERVICE.equals(name) ? sensorManager : super.getSystemService(name);
++            }
++        });
++        return sensorManager;
++    }
++
++    private SensorEventListener verifyStartedListening(SensorManager sensorManager, int times) {
++        ArgumentCaptor<SensorEventListener> listener = ArgumentCaptor.forClass(SensorEventListener.class);
++        verify(sensorManager, times(times)).registerListener(listener.capture(), any(), anyInt());
++        return listener.getValue();
++    }
++
+     private static class CountingClockSleepTimer extends ClockSleepTimer {
+         int vibrations = 0;
+ 

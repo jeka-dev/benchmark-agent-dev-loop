@@ -1,0 +1,1263 @@
+diff --git a/app/src/main/AndroidManifest.xml b/app/src/main/AndroidManifest.xml
+index 41584cb..96636dc 100644
+--- a/app/src/main/AndroidManifest.xml
++++ b/app/src/main/AndroidManifest.xml
+@@ -224,6 +224,7 @@
+ 
+                 <data android:host="antennapod.org" />
+                 <data android:pathPrefix="/deeplink/subscribe" />
++                <data android:pathPrefix="/deeplink/episode" />
+                 <data android:scheme="http" />
+                 <data android:scheme="https" />
+             </intent-filter>
+diff --git a/app/src/main/java/de/danoeh/antennapod/ui/screen/onlinefeedview/EpisodeMatcher.java b/app/src/main/java/de/danoeh/antennapod/ui/screen/onlinefeedview/EpisodeMatcher.java
+new file mode 100644
+index 0000000..15e6f3f
+--- /dev/null
++++ b/app/src/main/java/de/danoeh/antennapod/ui/screen/onlinefeedview/EpisodeMatcher.java
+@@ -0,0 +1,49 @@
++package de.danoeh.antennapod.ui.screen.onlinefeedview;
++
++import androidx.annotation.Nullable;
++import de.danoeh.antennapod.model.feed.FeedItem;
++import de.danoeh.antennapod.storage.database.FeedItemDuplicateGuesser;
++
++import java.util.List;
++import java.util.concurrent.TimeUnit;
++
++/**
++ * Finds the episode that a shared link describes.
++ */
++abstract class EpisodeMatcher {
++    private static final long MAX_DATE_DIFFERENCE = TimeUnit.DAYS.toMillis(1);
++
++    /**
++     * Returns the episode with the given identifier. If there is none, returns the episode with the same title
++     * that was published closest to the given date, at most one day apart.
++     *
++     * @param date Publication date in milliseconds. If a date is unknown, it is considered to be the same.
++     * @return The episode, or null if there is none.
++     */
++    @Nullable
++    static FeedItem findEpisode(List<FeedItem> items, @Nullable String guid,
++                                @Nullable String title, @Nullable Long date) {
++        for (FeedItem item : items) {
++            if (FeedItemDuplicateGuesser.sameAndNotEmpty(item.getItemIdentifier(), guid)) {
++                return item;
++            }
++        }
++
++        String canonicalTitle = FeedItemDuplicateGuesser.canonicalizeTitle(title);
++        FeedItem closest = null;
++        long closestDifference = Long.MAX_VALUE;
++        for (FeedItem item : items) {
++            if (!FeedItemDuplicateGuesser.sameAndNotEmpty(
++                    FeedItemDuplicateGuesser.canonicalizeTitle(item.getTitle()), canonicalTitle)) {
++                continue;
++            }
++            long difference = (date == null || item.getPubDate() == null)
++                    ? 0 : Math.abs(item.getPubDate().getTime() - date);
++            if (difference <= MAX_DATE_DIFFERENCE && difference < closestDifference) {
++                closest = item;
++                closestDifference = difference;
++            }
++        }
++        return closest;
++    }
++}
+diff --git a/app/src/main/java/de/danoeh/antennapod/ui/screen/onlinefeedview/OnlineFeedViewActivity.java b/app/src/main/java/de/danoeh/antennapod/ui/screen/onlinefeedview/OnlineFeedViewActivity.java
+index 8cf6528..d824f5e 100644
+--- a/app/src/main/java/de/danoeh/antennapod/ui/screen/onlinefeedview/OnlineFeedViewActivity.java
++++ b/app/src/main/java/de/danoeh/antennapod/ui/screen/onlinefeedview/OnlineFeedViewActivity.java
+@@ -4,6 +4,7 @@ import android.app.Dialog;
+ import android.content.Context;
+ import android.content.DialogInterface;
+ import android.content.Intent;
++import android.net.Uri;
+ import android.os.Bundle;
+ import android.text.InputType;
+ import android.text.Spannable;
+@@ -29,6 +30,7 @@ import de.danoeh.antennapod.model.download.DownloadError;
+ import de.danoeh.antennapod.model.download.DownloadRequest;
+ import de.danoeh.antennapod.model.download.DownloadResult;
+ import de.danoeh.antennapod.model.feed.Feed;
++import de.danoeh.antennapod.model.feed.FeedItem;
+ import de.danoeh.antennapod.net.common.UrlChecker;
+ import de.danoeh.antennapod.storage.preferences.UserPreferences;
+ import de.danoeh.antennapod.ui.preferences.screen.ParentalControlDialog;
+@@ -50,6 +52,7 @@ import de.danoeh.antennapod.ui.common.ThemeSwitcher;
+ import de.danoeh.antennapod.ui.common.ThemeUtils;
+ import de.danoeh.antennapod.ui.preferences.screen.synchronization.AuthenticationDialog;
+ import de.danoeh.antennapod.ui.screen.download.DownloadErrorLabel;
++import de.danoeh.antennapod.ui.screen.episode.ItemPagerFragment;
+ import de.danoeh.antennapod.ui.screen.feed.FeedItemlistFragment;
+ import io.reactivex.rxjava3.core.Maybe;
+ import io.reactivex.rxjava3.core.Observable;
+@@ -79,6 +82,7 @@ import static de.danoeh.antennapod.ui.appstartintent.OnlineFeedviewActivityStart
+  */
+ public class OnlineFeedViewActivity extends AppCompatActivity {
+     private static final String TAG = "OnlineFeedViewActivity";
++    private static final String KEY_EPISODE_LINK = "episode_link";
+     private String selectedDownloadUrl;
+     private Downloader downloader;
+     private String username = null;
+@@ -88,6 +92,9 @@ public class OnlineFeedViewActivity extends AppCompatActivity {
+     private Dialog dialog;
+     private Disposable download;
+     private Disposable parser;
++    private Disposable episodeLookup;
++    /** Link to the episode that should be shown when the feed is loaded, null if there is none. */
++    private String episodeLink = null;
+     private OnlinefeedviewActivityBinding viewBinding;
+ 
+     @Override
+@@ -106,6 +113,9 @@ public class OnlineFeedViewActivity extends AppCompatActivity {
+             feedUrl = getIntent().getStringExtra(ARG_FEEDURL);
+         } else if (TextUtils.equals(getIntent().getAction(), Intent.ACTION_SEND)) {
+             feedUrl = getIntent().getStringExtra(Intent.EXTRA_TEXT);
++            if (feedUrl != null) {
++                feedUrl = UrlChecker.extractDeeplink(feedUrl);
++            }
+         } else if (TextUtils.equals(getIntent().getAction(), Intent.ACTION_VIEW)) {
+             feedUrl = getIntent().getDataString();
+         }
+@@ -118,6 +128,9 @@ public class OnlineFeedViewActivity extends AppCompatActivity {
+             if (savedInstanceState != null) {
+                 username = savedInstanceState.getString("username");
+                 password = savedInstanceState.getString("password");
++                episodeLink = savedInstanceState.getString(KEY_EPISODE_LINK);
++            } else if (UrlChecker.isEpisodeDeeplink(feedUrl)) {
++                episodeLink = feedUrl.trim();
+             }
+             String preparedUrl = UrlChecker.prepareUrl(feedUrl);
+             if (UserPreferences.isParentalControlPasswordSet()
+@@ -167,6 +180,9 @@ public class OnlineFeedViewActivity extends AppCompatActivity {
+         if (parser != null) {
+             parser.dispose();
+         }
++        if (episodeLookup != null) {
++            episodeLookup.dispose();
++        }
+     }
+ 
+     @Override
+@@ -174,6 +190,7 @@ public class OnlineFeedViewActivity extends AppCompatActivity {
+         super.onSaveInstanceState(outState);
+         outState.putString("username", username);
+         outState.putString("password", password);
++        outState.putString(KEY_EPISODE_LINK, episodeLink);
+     }
+ 
+     private void resetIntent(String url) {
+@@ -243,11 +260,8 @@ public class OnlineFeedViewActivity extends AppCompatActivity {
+         .subscribeOn(Schedulers.computation())
+         .observeOn(AndroidSchedulers.mainThread())
+         .subscribe(subscribedFeed -> {
+-            if (subscribedFeed.getState() == Feed.STATE_NOT_SUBSCRIBED) {
+-                showFeedFragment(subscribedFeed.getId());
+-            } else {
+-                openFeed(subscribedFeed.getId());
+-            }
++            boolean subscribed = subscribedFeed.getState() != Feed.STATE_NOT_SUBSCRIBED;
++            showFeedOrEpisode(subscribedFeed.getId(), subscribed);
+         }, error -> Log.e(TAG, Log.getStackTraceString(error)), () -> startFeedDownload(url));
+         return null;
+     }
+@@ -312,7 +326,7 @@ public class OnlineFeedViewActivity extends AppCompatActivity {
+         })
+         .subscribeOn(Schedulers.computation())
+         .observeOn(AndroidSchedulers.mainThread())
+-        .subscribe(this::showFeedFragment, error -> {
++        .subscribe(feedId -> showFeedOrEpisode(feedId, false), error -> {
+             error.printStackTrace();
+             if (error instanceof UnsupportedFeedtypeException
+                     && "html".equalsIgnoreCase(((UnsupportedFeedtypeException) error).getRootElement())) {
+@@ -360,6 +374,65 @@ public class OnlineFeedViewActivity extends AppCompatActivity {
+         }
+     }
+ 
++    /**
++     * Shows the episode of the link on top of its feed. If there is no such episode, only shows the feed.
++     */
++    private void showFeedOrEpisode(long feedId, boolean subscribed) {
++        if (episodeLink == null) {
++            showFeed(feedId, subscribed);
++            return;
++        }
++        Uri link = Uri.parse(episodeLink);
++        episodeLookup = Maybe.fromCallable(() -> findEpisode(feedId, link))
++                .subscribeOn(Schedulers.computation())
++                .observeOn(AndroidSchedulers.mainThread())
++                .subscribe(item -> {
++                    episodeLink = null; // Already shown, do not show it again when the activity is recreated
++                    showEpisode(item, subscribed);
++                }, error -> {
++                    Log.e(TAG, Log.getStackTraceString(error));
++                    showFeed(feedId, subscribed);
++                }, () -> showFeed(feedId, subscribed));
++    }
++
++    @Nullable
++    private static FeedItem findEpisode(long feedId, Uri link) {
++        Feed feed = DBReader.getFeed(feedId, false, 0, Integer.MAX_VALUE);
++        if (feed == null) {
++            return null;
++        }
++        Long date = null;
++        try {
++            date = Long.valueOf(link.getQueryParameter("eDate"));
++        } catch (NumberFormatException e) {
++            Log.d(TAG, "Link without valid date");
++        }
++        return EpisodeMatcher.findEpisode(feed.getItems(),
++                link.getQueryParameter("eGuid"), link.getQueryParameter("eTitle"), date);
++    }
++
++    private void showFeed(long feedId, boolean subscribed) {
++        if (subscribed) {
++            openFeed(feedId);
++        } else {
++            showFeedFragment(feedId);
++        }
++    }
++
++    private void showEpisode(FeedItem item, boolean subscribed) {
++        if (subscribed) {
++            finish();
++            new MainActivityStarter(this).withOpenEpisode(item.getId()).start();
++        } else {
++            showFeedFragment(item.getFeedId());
++            getSupportFragmentManager()
++                    .beginTransaction()
++                    .replace(R.id.fragmentContainer, ItemPagerFragment.newInstance(item.getId()), "Items")
++                    .addToBackStack("Items")
++                    .commitAllowingStateLoss();
++        }
++    }
++
+     private void showFeedFragment(long id) {
+         if (isFeedFoundBySearch) {
+             Toast.makeText(this, R.string.no_feed_url_podcast_found_by_search, Toast.LENGTH_LONG).show();
+diff --git a/app/src/main/java/de/danoeh/antennapod/ui/share/ShareDialog.java b/app/src/main/java/de/danoeh/antennapod/ui/share/ShareDialog.java
+index 610732d..2406934 100644
+--- a/app/src/main/java/de/danoeh/antennapod/ui/share/ShareDialog.java
++++ b/app/src/main/java/de/danoeh/antennapod/ui/share/ShareDialog.java
+@@ -61,15 +61,15 @@ public class ShareDialog extends BottomSheetDialogFragment {
+         SharedPreferences prefs = getContext().getSharedPreferences(PREF_NAME, Context.MODE_PRIVATE);
+         viewBinding.sharePositionCheckbox.setChecked(prefs.getBoolean(PREF_SHARE_EPISODE_START_AT, false));
+         viewBinding.socialMessageText.setText(ShareUtils.getSocialFeedItemShareText(
+-                getContext(), item, viewBinding.sharePositionCheckbox.isChecked(), true));
++                item, viewBinding.sharePositionCheckbox.isChecked(), true));
+         viewBinding.sharePositionCheckbox.setOnCheckedChangeListener((buttonView, isChecked) -> {
+             prefs.edit().putBoolean(PREF_SHARE_EPISODE_START_AT, isChecked).apply();
+             viewBinding.socialMessageText.setText(
+-                    ShareUtils.getSocialFeedItemShareText(getContext(), item, isChecked, true));
++                    ShareUtils.getSocialFeedItemShareText(item, isChecked, true));
+         });
+         viewBinding.socialMessageCard.setOnClickListener(v -> {
+             ShareUtils.shareLink(getContext(), ShareUtils.getSocialFeedItemShareText(
+-                    getContext(), item, viewBinding.sharePositionCheckbox.isChecked(), false));
++                    item, viewBinding.sharePositionCheckbox.isChecked(), false));
+             dismiss();
+         });
+ 
+diff --git a/app/src/main/java/de/danoeh/antennapod/ui/share/ShareUtils.java b/app/src/main/java/de/danoeh/antennapod/ui/share/ShareUtils.java
+index e149a49..697ebad 100644
+--- a/app/src/main/java/de/danoeh/antennapod/ui/share/ShareUtils.java
++++ b/app/src/main/java/de/danoeh/antennapod/ui/share/ShareUtils.java
+@@ -3,14 +3,15 @@ package de.danoeh.antennapod.ui.share;
+ import android.content.Context;
+ import android.content.Intent;
+ import android.net.Uri;
++import android.text.TextUtils;
+ import android.util.Log;
+ 
+ import androidx.annotation.NonNull;
+ import androidx.core.app.ShareCompat;
+ import androidx.core.content.FileProvider;
+ 
+-import de.danoeh.antennapod.ui.common.Converter;
+ import java.io.File;
++import java.io.UnsupportedEncodingException;
+ import java.net.URLEncoder;
+ 
+ import de.danoeh.antennapod.R;
+@@ -48,8 +49,7 @@ public class ShareUtils {
+         return item.getLinkWithFallback() != null;
+     }
+ 
+-    public static String getSocialFeedItemShareText(Context context, FeedItem item,
+-                                                    boolean withPosition, boolean abbreviate) {
++    public static String getSocialFeedItemShareText(FeedItem item, boolean withPosition, boolean abbreviate) {
+         String text = item.getFeed().getTitle() + ": ";
+ 
+         if (abbreviate && item.getTitle().length() > ABBREVIATE_MAX_LENGTH) {
+@@ -58,38 +58,52 @@ public class ShareUtils {
+             text += item.getTitle();
+         }
+ 
+-        if (item.getMedia() != null && withPosition) {
+-            text += "\n" + context.getResources().getString(R.string.share_starting_position_label) + ": ";
+-            text +=  Converter.getDurationStringLong(item.getMedia().getPosition());
++        String link = getEpisodeDeepLink(item, withPosition);
++        if (abbreviate && link.length() > ABBREVIATE_MAX_LENGTH) {
++            link = link.substring(0, ABBREVIATE_MAX_LENGTH) + "…";
+         }
++        return text + "\n\n" + link;
++    }
+ 
+-        if (hasLinkToShare(item)) {
+-            if (!abbreviate) {
+-                text += "\n";
+-            }
+-            text +=  "\n" + context.getResources().getString(R.string.share_dialog_episode_website_label) + ": ";
+-            if (abbreviate && item.getLinkWithFallback().length() > ABBREVIATE_MAX_LENGTH) {
+-                text += item.getLinkWithFallback().substring(0, ABBREVIATE_MAX_LENGTH) + "…";
+-            } else {
+-                text += item.getLinkWithFallback();
+-            }
++    /**
++     * Returns a link that opens the episode in AntennaPod, even on a device that does not know the podcast yet.
++     */
++    public static String getEpisodeDeepLink(FeedItem item, boolean withPosition) {
++        String link = "https://antennapod.org/deeplink/episode?url=" + encodeUrl(item.getFeed().getDownloadUrl());
++        if (!TextUtils.isEmpty(item.getFeed().getTitle())) {
++            link += "&title=" + encode(item.getFeed().getTitle());
+         }
+-
+-        if (item.getMedia() != null && item.getMedia().getDownloadUrl() != null) {
+-            if (!abbreviate) {
+-                text += "\n";
+-            }
+-            text += "\n" + context.getResources().getString(R.string.share_dialog_media_file_label) + ": ";
+-            if (abbreviate && item.getMedia().getDownloadUrl().length() > ABBREVIATE_MAX_LENGTH) {
+-                text += item.getMedia().getDownloadUrl().substring(0, ABBREVIATE_MAX_LENGTH) + "…";
+-            } else {
+-                text += item.getMedia().getDownloadUrl();
+-            }
++        if (!TextUtils.isEmpty(item.getItemIdentifier())) {
++            link += "&eGuid=" + encodeUrl(item.getItemIdentifier()); // Often a URL
++        }
++        if (!TextUtils.isEmpty(item.getTitle())) {
++            link += "&eTitle=" + encode(item.getTitle());
++        }
++        if (item.getPubDate() != null) {
++            link += "&eDate=" + item.getPubDate().getTime();
++        }
++        if (item.getMedia() != null && !TextUtils.isEmpty(item.getMedia().getDownloadUrl())) {
++            link += "&eMedia=" + encodeUrl(item.getMedia().getDownloadUrl());
+             if (withPosition) {
+-                text += "#t=" + item.getMedia().getPosition() / 1000;
++                link += "&eTime=" + item.getMedia().getPosition() / 1000;
+             }
+         }
+-        return text;
++        return link;
++    }
++
++    private static String encode(String value) {
++        try {
++            return URLEncoder.encode(value, "UTF-8");
++        } catch (UnsupportedEncodingException e) {
++            throw new IllegalStateException(e); // UTF-8 is always supported
++        }
++    }
++
++    /**
++     * Also encodes characters that do not need it, so that messaging apps do not detect a URL inside the URL.
++     */
++    private static String encodeUrl(String url) {
++        return encode(url).replace("htt", "%68%74%74").replace(".", "%2E");
+     }
+ 
+     public static void shareFeedItemFile(Context context, FeedMedia media) {
+diff --git a/app/src/test/java/de/danoeh/antennapod/ui/screen/onlinefeedview/EpisodeMatcherTest.java b/app/src/test/java/de/danoeh/antennapod/ui/screen/onlinefeedview/EpisodeMatcherTest.java
+new file mode 100644
+index 0000000..f38f589
+--- /dev/null
++++ b/app/src/test/java/de/danoeh/antennapod/ui/screen/onlinefeedview/EpisodeMatcherTest.java
+@@ -0,0 +1,71 @@
++package de.danoeh.antennapod.ui.screen.onlinefeedview;
++
++import de.danoeh.antennapod.model.feed.FeedItem;
++import org.junit.Test;
++
++import java.util.Arrays;
++import java.util.Collections;
++import java.util.Date;
++
++import static org.junit.Assert.assertNull;
++import static org.junit.Assert.assertSame;
++
++/**
++ * Test class for {@link EpisodeMatcher}
++ */
++public class EpisodeMatcherTest {
++    private static final long DAY = 24L * 3600 * 1000;
++    private static final long DATE = 1000 * DAY;
++
++    @Test
++    public void testIdentifierWins() {
++        FeedItem sameTitle = item("other", "title", DATE);
++        FeedItem sameGuid = item("guid", "renamed", DATE + 100 * DAY);
++        assertSame(sameGuid, EpisodeMatcher.findEpisode(Arrays.asList(sameTitle, sameGuid), "guid", "title", DATE));
++    }
++
++    @Test
++    public void testFallsBackToTitle() {
++        FeedItem otherTitle = item("a", "other", DATE);
++        FeedItem sameTitle = item("b", " “title” — 1", DATE);
++        assertSame(sameTitle, EpisodeMatcher.findEpisode(
++                Arrays.asList(otherTitle, sameTitle), "guid", "\"title\" - 1", DATE));
++    }
++
++    @Test
++    public void testClosestDateWithinOneDay() {
++        FeedItem far = item("a", "title", DATE - DAY);
++        FeedItem close = item("b", "title", DATE + 1000);
++        assertSame(close, EpisodeMatcher.findEpisode(Arrays.asList(far, close), null, "title", DATE));
++        assertSame(far, EpisodeMatcher.findEpisode(Collections.singletonList(far), null, "title", DATE));
++        assertNull(EpisodeMatcher.findEpisode(Collections.singletonList(far), null, "title", DATE + 1));
++    }
++
++    @Test
++    public void testUnknownDateIsNoDifference() {
++        FeedItem close = item("a", "title", DATE + 1);
++        FeedItem withoutDate = item("b", "title", null);
++        assertSame(withoutDate, EpisodeMatcher.findEpisode(Arrays.asList(close, withoutDate), null, "title", DATE));
++        assertSame(close, EpisodeMatcher.findEpisode(Arrays.asList(close, withoutDate), null, "title", null));
++    }
++
++    @Test
++    public void testFirstWinsTie() {
++        FeedItem first = item("a", "title", DATE - 5);
++        FeedItem second = item("b", "title", DATE + 5);
++        assertSame(first, EpisodeMatcher.findEpisode(Arrays.asList(first, second), null, "title", DATE));
++    }
++
++    @Test
++    public void testNotFound() {
++        FeedItem unknown = item(null, null, DATE);
++        FeedItem empty = item("", "", DATE);
++        assertNull(EpisodeMatcher.findEpisode(Arrays.asList(unknown, empty), null, null, null));
++        assertNull(EpisodeMatcher.findEpisode(Arrays.asList(unknown, empty), "", "", DATE));
++        assertNull(EpisodeMatcher.findEpisode(Collections.emptyList(), "guid", "title", DATE));
++    }
++
++    private static FeedItem item(String guid, String title, Long date) {
++        return new FeedItem(0, title, guid, null, date == null ? null : new Date(date), FeedItem.UNPLAYED, null);
++    }
++}
+diff --git a/app/src/test/java/de/danoeh/antennapod/ui/screen/onlinefeedview/OnlineFeedViewActivityTest.java b/app/src/test/java/de/danoeh/antennapod/ui/screen/onlinefeedview/OnlineFeedViewActivityTest.java
+new file mode 100644
+index 0000000..c82a828
+--- /dev/null
++++ b/app/src/test/java/de/danoeh/antennapod/ui/screen/onlinefeedview/OnlineFeedViewActivityTest.java
+@@ -0,0 +1,146 @@
++package de.danoeh.antennapod.ui.screen.onlinefeedview;
++
++import android.content.Context;
++import android.content.Intent;
++import android.net.Uri;
++import android.os.Looper;
++import androidx.fragment.app.Fragment;
++import androidx.test.platform.app.InstrumentationRegistry;
++import de.danoeh.antennapod.R;
++import de.danoeh.antennapod.model.feed.Feed;
++import de.danoeh.antennapod.model.feed.FeedItem;
++import de.danoeh.antennapod.storage.database.PodDBAdapter;
++import de.danoeh.antennapod.ui.appstartintent.MainActivityStarter;
++import de.danoeh.antennapod.ui.screen.episode.ItemPagerFragment;
++import de.danoeh.antennapod.ui.screen.feed.FeedItemlistFragment;
++import de.danoeh.antennapod.ui.share.ShareUtils;
++import org.junit.After;
++import org.junit.Before;
++import org.junit.Test;
++import org.junit.runner.RunWith;
++import org.robolectric.Robolectric;
++import org.robolectric.RobolectricTestRunner;
++import org.robolectric.Shadows;
++import org.robolectric.android.controller.ActivityController;
++
++import java.util.Collections;
++import java.util.Date;
++import java.util.function.Supplier;
++
++import static org.junit.Assert.assertEquals;
++import static org.junit.Assert.assertFalse;
++import static org.junit.Assert.assertNotNull;
++import static org.junit.Assert.assertTrue;
++
++/**
++ * Tests which screen {@link OnlineFeedViewActivity} opens for a link to an episode.
++ */
++@RunWith(RobolectricTestRunner.class)
++public class OnlineFeedViewActivityTest {
++    private Context context;
++    private FeedItem item;
++    private ActivityController<OnlineFeedViewActivity> controller;
++
++    @Before
++    public void setUp() {
++        context = InstrumentationRegistry.getInstrumentation().getTargetContext();
++        PodDBAdapter.init(context);
++        PodDBAdapter.deleteDatabase();
++    }
++
++    @After
++    public void tearDown() {
++        if (controller != null) {
++            controller.pause().stop().destroy();
++        }
++        PodDBAdapter.tearDownTests();
++    }
++
++    @Test
++    public void testLinksAreOpenedByActivity() {
++        for (String link : new String[] {"https://antennapod.org/deeplink/episode?url=a",
++                "antennapod-subscribe://episode?url=a"}) {
++            Intent intent = new Intent(Intent.ACTION_VIEW, Uri.parse(link))
++                    .addCategory(Intent.CATEGORY_BROWSABLE).setPackage(context.getPackageName());
++            assertEquals(OnlineFeedViewActivity.class.getName(),
++                    intent.resolveActivity(context.getPackageManager()).getClassName());
++        }
++    }
++
++    @Test
++    public void testEpisodeOfSubscribedFeed() throws InterruptedException {
++        saveFeed(Feed.STATE_SUBSCRIBED);
++        start(viewIntent(ShareUtils.getEpisodeDeepLink(item, false)));
++
++        Intent started = waitForStartedActivity();
++        assertEquals(item.getId(), started.getLongExtra(MainActivityStarter.EXTRA_EPISODE_ID, 0));
++    }
++
++    @Test
++    public void testEpisodeInSharedText() throws InterruptedException {
++        saveFeed(Feed.STATE_SUBSCRIBED);
++        start(new Intent(Intent.ACTION_SEND).putExtra(Intent.EXTRA_TEXT,
++                ShareUtils.getSocialFeedItemShareText(item, false, false)));
++
++        Intent started = waitForStartedActivity();
++        assertEquals(item.getId(), started.getLongExtra(MainActivityStarter.EXTRA_EPISODE_ID, 0));
++    }
++
++    @Test
++    public void testUnknownEpisodeOpensSubscribedFeed() throws InterruptedException {
++        saveFeed(Feed.STATE_SUBSCRIBED);
++        start(viewIntent("antennapod-subscribe://episode?url=https://example.org/feed&eGuid=b&eTitle=b&eDate=x"));
++
++        Intent started = waitForStartedActivity();
++        assertFalse(started.hasExtra(MainActivityStarter.EXTRA_EPISODE_ID));
++        assertEquals(item.getFeed().getId(), started.getLongExtra(MainActivityStarter.EXTRA_FEED_ID, 0));
++    }
++
++    @Test
++    public void testEpisodeOfNotSubscribedFeedIsShownAboveFeed() throws InterruptedException {
++        saveFeed(Feed.STATE_NOT_SUBSCRIBED);
++        start(viewIntent(ShareUtils.getEpisodeDeepLink(item, false)));
++
++        waitFor(() -> shownFragment() instanceof ItemPagerFragment ? shownFragment() : null);
++        controller.get().getSupportFragmentManager().popBackStackImmediate();
++        assertTrue(shownFragment() instanceof FeedItemlistFragment);
++    }
++
++    private void saveFeed(int state) {
++        Feed feed = new Feed("https://example.org/feed", null, "Podcast");
++        feed.setState(state);
++        item = new FeedItem(0, "Episode", "a", "link", new Date(1000), FeedItem.UNPLAYED, feed);
++        feed.setItems(Collections.singletonList(item));
++        PodDBAdapter adapter = PodDBAdapter.getInstance();
++        adapter.open();
++        adapter.setCompleteFeed(feed);
++        adapter.close();
++    }
++
++    private Intent viewIntent(String link) {
++        return new Intent(Intent.ACTION_VIEW, Uri.parse(link));
++    }
++
++    private void start(Intent intent) {
++        controller = Robolectric.buildActivity(OnlineFeedViewActivity.class, intent).setup();
++    }
++
++    private Fragment shownFragment() {
++        return controller.get().getSupportFragmentManager().findFragmentById(R.id.fragmentContainer);
++    }
++
++    private Intent waitForStartedActivity() throws InterruptedException {
++        return waitFor(() -> Shadows.shadowOf(controller.get()).getNextStartedActivity());
++    }
++
++    private static <T> T waitFor(Supplier<T> supplier) throws InterruptedException {
++        T result = null;
++        for (int i = 0; i < 200 && result == null; i++) {
++            Thread.sleep(50);
++            Shadows.shadowOf(Looper.getMainLooper()).idle();
++            result = supplier.get();
++        }
++        assertNotNull("Timeout", result);
++        return result;
++    }
++}
+diff --git a/app/src/test/java/de/danoeh/antennapod/ui/share/ShareUtilsTest.java b/app/src/test/java/de/danoeh/antennapod/ui/share/ShareUtilsTest.java
+new file mode 100644
+index 0000000..b366d00
+--- /dev/null
++++ b/app/src/test/java/de/danoeh/antennapod/ui/share/ShareUtilsTest.java
+@@ -0,0 +1,79 @@
++package de.danoeh.antennapod.ui.share;
++
++import android.net.Uri;
++import de.danoeh.antennapod.model.feed.Feed;
++import de.danoeh.antennapod.model.feed.FeedItem;
++import de.danoeh.antennapod.model.feed.FeedMedia;
++import de.danoeh.antennapod.net.common.UrlChecker;
++import org.junit.Before;
++import org.junit.Test;
++import org.junit.runner.RunWith;
++import org.robolectric.RobolectricTestRunner;
++
++import java.util.Date;
++
++import static org.junit.Assert.assertEquals;
++import static org.junit.Assert.assertTrue;
++
++/**
++ * Test class for {@link ShareUtils}
++ */
++@RunWith(RobolectricTestRunner.class)
++public class ShareUtilsTest {
++    private static final String FEED_LINK = "https://antennapod.org/deeplink/episode"
++            + "?url=%68%74%74ps%3A%2F%2Fexample%2Eorg%2Ffeed%2Exml%3Fa%3D1%26b%3D2";
++    private static final String FULL_LINK = FEED_LINK + "&title=My+Podcast"
++            + "&eGuid=%68%74%74p%3A%2F%2Fexample%2Eorg%2F%3Fp%3D1&eTitle=Q%26A+No.+1&eDate=1700000000123"
++            + "&eMedia=%68%74%74ps%3A%2F%2Fexample%2Eorg%2F1%2Emp3";
++
++    private Feed feed;
++    private FeedItem item;
++
++    @Before
++    public void setUp() {
++        feed = new Feed("https://example.org/feed.xml?a=1&b=2", null, "My Podcast");
++        item = new FeedItem(0, "Q&A No. 1", "http://example.org/?p=1", "https://example.org/1",
++                new Date(1700000000123L), FeedItem.UNPLAYED, feed);
++        FeedMedia media = new FeedMedia(item, "https://example.org/1.mp3", 1, "audio/mpeg");
++        media.setPosition(83999);
++        item.setMedia(media);
++    }
++
++    @Test
++    public void testEpisodeDeepLink() {
++        assertEquals(FULL_LINK, ShareUtils.getEpisodeDeepLink(item, false));
++        assertEquals(FULL_LINK + "&eTime=83", ShareUtils.getEpisodeDeepLink(item, true));
++    }
++
++    @Test
++    public void testEpisodeDeepLinkWithoutUnknownValues() {
++        feed.setTitle(null);
++        item = new FeedItem(0, null, null, null, null, FeedItem.UNPLAYED, feed);
++        assertEquals(FEED_LINK, ShareUtils.getEpisodeDeepLink(item, true));
++
++        item.setMedia(new FeedMedia(item, null, 1, "audio/mpeg"));
++        assertEquals(FEED_LINK, ShareUtils.getEpisodeDeepLink(item, true));
++    }
++
++    @Test
++    public void testEpisodeDeepLinkCanBeRead() {
++        String link = UrlChecker.extractDeeplink(ShareUtils.getSocialFeedItemShareText(item, true, false));
++        assertTrue(UrlChecker.isEpisodeDeeplink(link));
++        assertEquals(feed.getDownloadUrl(), UrlChecker.prepareUrl(link));
++        Uri uri = Uri.parse(link);
++        assertEquals("My Podcast", uri.getQueryParameter("title"));
++        assertEquals("http://example.org/?p=1", uri.getQueryParameter("eGuid"));
++        assertEquals("Q&A No. 1", uri.getQueryParameter("eTitle"));
++        assertEquals("https://example.org/1.mp3", uri.getQueryParameter("eMedia"));
++    }
++
++    @Test
++    public void testSocialShareText() {
++        assertEquals("My Podcast: Q&A No. 1\n\n" + FULL_LINK,
++                ShareUtils.getSocialFeedItemShareText(item, false, false));
++        assertEquals("My Podcast: Q&A No. 1\n\n" + FULL_LINK + "&eTime=83",
++                ShareUtils.getSocialFeedItemShareText(item, true, false));
++        assertEquals("My Podcast: Q&A No. 1\n\n" + FULL_LINK.substring(0, 50) + "…",
++                ShareUtils.getSocialFeedItemShareText(item, true, true));
++    }
++}
+diff --git a/gradle/libs.versions.toml b/gradle/libs.versions.toml
+index 56a8426..cd3e71e 100644
+--- a/gradle/libs.versions.toml
++++ b/gradle/libs.versions.toml
+@@ -6,7 +6,7 @@ wear-compose = "1.6.0"
+ compose = "1.7.5"
+ lifecycle-runtime-compose = "2.8.7"
+ glide = "4.16.0"
+-okhttp = "4.12.0"
++okhttp = "5.4.0"
+ espresso = "3.5.0"
+ androidx-test = "1.5.0"
+ 
+diff --git a/net/common/src/main/java/de/danoeh/antennapod/net/common/RedirectChecker.java b/net/common/src/main/java/de/danoeh/antennapod/net/common/RedirectChecker.java
+index 50f59b9..495b318 100644
+--- a/net/common/src/main/java/de/danoeh/antennapod/net/common/RedirectChecker.java
++++ b/net/common/src/main/java/de/danoeh/antennapod/net/common/RedirectChecker.java
+@@ -6,7 +6,6 @@ import androidx.annotation.NonNull;
+ import androidx.annotation.Nullable;
+ import okhttp3.Request;
+ import okhttp3.Response;
+-import okhttp3.internal.http.StatusLine;
+ 
+ import java.io.IOException;
+ import java.net.HttpURLConnection;
+@@ -15,6 +14,7 @@ import java.util.Collections;
+ 
+ public abstract class RedirectChecker {
+     private static final String TAG = "RedirectChecker";
++    private static final int HTTP_PERM_REDIRECT = 308;
+ 
+     @Nullable
+     public static String getNewUrlIfPermanentRedirect(Response response) {
+@@ -31,7 +31,7 @@ public abstract class RedirectChecker {
+         int firstCode = responses.get(0).code();
+         String firstUrl = responses.get(0).request().url().toString();
+         String secondUrl = responses.get(1).request().url().toString();
+-        if (firstCode == HttpURLConnection.HTTP_MOVED_PERM || firstCode == StatusLine.HTTP_PERM_REDIRECT) {
++        if (firstCode == HttpURLConnection.HTTP_MOVED_PERM || firstCode == HTTP_PERM_REDIRECT) {
+             Log.d(TAG, "Detected permanent redirect from " + firstUrl + " to " + secondUrl);
+             return secondUrl;
+         } else if (secondUrl.equals(firstUrl.replace("http://", "https://"))) {
+diff --git a/net/common/src/main/java/de/danoeh/antennapod/net/common/UrlChecker.java b/net/common/src/main/java/de/danoeh/antennapod/net/common/UrlChecker.java
+index cfe820c..23e92ce 100644
+--- a/net/common/src/main/java/de/danoeh/antennapod/net/common/UrlChecker.java
++++ b/net/common/src/main/java/de/danoeh/antennapod/net/common/UrlChecker.java
+@@ -12,6 +12,8 @@ import java.net.URLDecoder;
+ import java.util.ArrayList;
+ import java.util.List;
+ import java.util.Locale;
++import java.util.regex.Matcher;
++import java.util.regex.Pattern;
+ 
+ /**
+  * Provides methods for checking and editing a URL.
+@@ -31,6 +33,12 @@ public final class UrlChecker {
+ 
+     private static final String AP_SUBSCRIBE = "antennapod-subscribe://";
+     private static final String AP_SUBSCRIBE_DEEPLINK = "antennapod.org/deeplink/subscribe";
++    private static final Pattern EPISODE_DEEPLINK = Pattern.compile(
++            "((https?://)?(www\\.)?antennapod\\.org/deeplink/episode|antennapod-subscribe://episode)/?([?#].*)?",
++            Pattern.CASE_INSENSITIVE | Pattern.DOTALL);
++    private static final Pattern DEEPLINK_IN_TEXT = Pattern.compile(
++            "(https?://|(?<![\\w./-]))(www\\.)?antennapod\\.org/deeplink/[^\\s<>\"]*[^\\s<>\".,;:!?')\\]]",
++            Pattern.CASE_INSENSITIVE);
+ 
+     public static boolean isValidUrl(String url) {
+         String lowerCaseUrl = url.toLowerCase(Locale.ROOT);
+@@ -71,6 +79,9 @@ public final class UrlChecker {
+         } else if (lowerCaseUrl.startsWith("itpc")) {
+             Log.d(TAG, "Replacing itpc:// with http://");
+             return prepareUrl(url.substring("itpc://".length()));
++        } else if (isEpisodeDeeplink(url)) {
++            Log.d(TAG, "Extracting feed URL from episode link");
++            return prepareUrl(Uri.parse(url).getQueryParameter("url"));
+         } else if (lowerCaseUrl.startsWith(AP_SUBSCRIBE)) {
+             Log.d(TAG, "Removing antennapod-subscribe://");
+             return prepareUrl(url.substring(AP_SUBSCRIBE.length()));
+@@ -93,8 +104,25 @@ public final class UrlChecker {
+     }
+ 
+     public static boolean isDeeplinkWithoutUrl(String url) {
+-        return url.toLowerCase(Locale.ROOT).contains(AP_SUBSCRIBE_DEEPLINK)
+-                && Uri.parse(url).getQueryParameter("url") == null;
++        return (isEpisodeDeeplink(url) || url.toLowerCase(Locale.ROOT).contains(AP_SUBSCRIBE_DEEPLINK))
++                && Uri.parse(url.trim()).getQueryParameter("url") == null;
++    }
++
++    /**
++     * Checks if the URL is a link to an episode, see {@code ShareUtils.getEpisodeDeepLink}.
++     */
++    public static boolean isEpisodeDeeplink(String url) {
++        return EPISODE_DEEPLINK.matcher(url.trim()).matches();
++    }
++
++    /**
++     * Finds the first AntennaPod link in a text, without the punctuation that follows it.
++     *
++     * @return The link, or the text itself if it does not contain any.
++     */
++    public static String extractDeeplink(String text) {
++        Matcher matcher = DEEPLINK_IN_TEXT.matcher(text);
++        return matcher.find() ? matcher.group() : text;
+     }
+ 
+     /**
+diff --git a/net/common/src/test/java/de/danoeh/antennapod/net/common/UrlCheckerTest.java b/net/common/src/test/java/de/danoeh/antennapod/net/common/UrlCheckerTest.java
+index 28eef0f..2eafaa4 100644
+--- a/net/common/src/test/java/de/danoeh/antennapod/net/common/UrlCheckerTest.java
++++ b/net/common/src/test/java/de/danoeh/antennapod/net/common/UrlCheckerTest.java
+@@ -273,4 +273,68 @@ public class UrlCheckerTest {
+         assertFalse(UrlChecker.urlEquals("https://example.com/podcast%25test", "https://example.com/podcast test"));
+         assertFalse(UrlChecker.urlEquals("antennapod_local:abc", "https://example.com/"));
+     }
++
++    @Test
++    public void testIsEpisodeDeeplink() {
++        assertTrue(UrlChecker.isEpisodeDeeplink("https://antennapod.org/deeplink/episode?url=example.org"));
++        assertTrue(UrlChecker.isEpisodeDeeplink("http://www.antennapod.org/deeplink/episode/?url=example.org"));
++        assertTrue(UrlChecker.isEpisodeDeeplink(" HTTPS://AntennaPod.org/deeplink/episode?eTitle=a\n"));
++        assertTrue(UrlChecker.isEpisodeDeeplink("antennapod-subscribe://episode?url=example.org"));
++        assertTrue(UrlChecker.isEpisodeDeeplink("AntennaPod-Subscribe://episode?url=example.org"));
++
++        assertFalse(UrlChecker.isEpisodeDeeplink("antennapod-subscribe://episodes.example.org/feed"));
++        assertFalse(UrlChecker.isEpisodeDeeplink("antennapod-subscribe://episode.example.org/feed?url=a"));
++        assertFalse(UrlChecker.isEpisodeDeeplink("antennapod-subscribe://example.org/episode?url=a"));
++        assertFalse(UrlChecker.isEpisodeDeeplink("https://antennapod.org/deeplink/subscribe?url=example.org"));
++        assertFalse(UrlChecker.isEpisodeDeeplink("https://antennapod.org/deeplink/episodes?url=example.org"));
++        assertFalse(UrlChecker.isEpisodeDeeplink("https://example.org/?a=antennapod.org/deeplink/episode?url=a"));
++    }
++
++    @Test
++    public void testPrepareEpisodeDeeplink() throws UnsupportedEncodingException {
++        final String feed = "https://example.org/pod%20cast.rss?a=1%2B1&b=c+d";
++        final String parameters = "?title=a&url=" + URLEncoder.encode(feed, "UTF-8") + "&eTitle=b";
++        assertEquals(feed, UrlChecker.prepareUrl("https://antennapod.org/deeplink/episode" + parameters));
++        assertEquals(feed, UrlChecker.prepareUrl("https://www.antennapod.org/deeplink/episode/" + parameters));
++        assertEquals(feed, UrlChecker.prepareUrl("antennapod-subscribe://episode" + parameters));
++        assertEquals("https://example.org/feed.rss", UrlChecker.prepareUrl(
++                "https://antennapod.org/deeplink/episode?url=%68%74%74ps%3A%2F%2Fexample%2Eorg%2Ffeed%2Erss"));
++        assertEquals("http://example.org/feed",
++                UrlChecker.prepareUrl("https://antennapod.org/deeplink/episode?url=example.org/feed"));
++        assertEquals("http://episodes.example.org/feed",
++                UrlChecker.prepareUrl("antennapod-subscribe://episodes.example.org/feed"));
++    }
++
++    @Test
++    public void testIsDeeplinkWithoutUrl() {
++        assertTrue(UrlChecker.isDeeplinkWithoutUrl("https://antennapod.org/deeplink/subscribe?title=a"));
++        assertTrue(UrlChecker.isDeeplinkWithoutUrl("https://antennapod.org/deeplink/episode?eTitle=a"));
++        assertTrue(UrlChecker.isDeeplinkWithoutUrl("https://antennapod.org/deeplink/episode"));
++        assertTrue(UrlChecker.isDeeplinkWithoutUrl("antennapod-subscribe://episode?eTitle=a"));
++
++        assertFalse(UrlChecker.isDeeplinkWithoutUrl("https://antennapod.org/deeplink/subscribe?url=example.org"));
++        assertFalse(UrlChecker.isDeeplinkWithoutUrl("https://antennapod.org/deeplink/episode?url=example.org"));
++        assertFalse(UrlChecker.isDeeplinkWithoutUrl("antennapod-subscribe://episode?url=example.org"));
++        assertFalse(UrlChecker.isDeeplinkWithoutUrl("antennapod-subscribe://episodes.example.org/feed"));
++        assertFalse(UrlChecker.isDeeplinkWithoutUrl("https://example.org/feed"));
++    }
++
++    @Test
++    public void testExtractDeeplink() {
++        final String link = "https://antennapod.org/deeplink/episode?url=example%2Eorg&eTitle=a+b";
++        assertEquals(link, UrlChecker.extractDeeplink(link));
++        assertEquals(link, UrlChecker.extractDeeplink("Podcast: Episode\n\n" + link));
++        assertEquals(link, UrlChecker.extractDeeplink("See https://example.com and " + link + "\nBye"));
++        assertEquals(link, UrlChecker.extractDeeplink("Listen to this (" + link + ")."));
++        assertEquals(link, UrlChecker.extractDeeplink(link + " https://antennapod.org/deeplink/subscribe?url=b"));
++        assertEquals("http://www.antennapod.org/deeplink/subscribe/?url=b",
++                UrlChecker.extractDeeplink("a http://www.antennapod.org/deeplink/subscribe/?url=b c"));
++        assertEquals("antennapod.org/deeplink/episode?url=b",
++                UrlChecker.extractDeeplink("a antennapod.org/deeplink/episode?url=b c"));
++
++        assertEquals("https://example.org/feed", UrlChecker.extractDeeplink("https://example.org/feed"));
++        assertEquals("Visit antennapod.org!", UrlChecker.extractDeeplink("Visit antennapod.org!"));
++        assertEquals("https://notantennapod.org/deeplink/episode?url=b",
++                UrlChecker.extractDeeplink("https://notantennapod.org/deeplink/episode?url=b"));
++    }
+ }
+diff --git a/net/download/service/src/test/java/de/danoeh/antennapod/net/download/service/episode/autodownload/AutomaticDownloadAlgorithmTest.java b/net/download/service/src/test/java/de/danoeh/antennapod/net/download/service/episode/autodownload/AutomaticDownloadAlgorithmTest.java
+new file mode 100644
+index 0000000..3369e32
+--- /dev/null
++++ b/net/download/service/src/test/java/de/danoeh/antennapod/net/download/service/episode/autodownload/AutomaticDownloadAlgorithmTest.java
+@@ -0,0 +1,144 @@
++package de.danoeh.antennapod.net.download.service.episode.autodownload;
++
++import android.content.Context;
++import android.content.Intent;
++import android.content.SharedPreferences;
++import android.os.BatteryManager;
++import androidx.preference.PreferenceManager;
++import androidx.test.platform.app.InstrumentationRegistry;
++import de.danoeh.antennapod.model.feed.Feed;
++import de.danoeh.antennapod.model.feed.FeedItem;
++import de.danoeh.antennapod.model.feed.FeedMedia;
++import de.danoeh.antennapod.net.common.NetworkUtils;
++import de.danoeh.antennapod.net.download.serviceinterface.DownloadServiceInterface;
++import de.danoeh.antennapod.net.download.serviceinterface.DownloadServiceInterfaceStub;
++import de.danoeh.antennapod.storage.database.PodDBAdapter;
++import de.danoeh.antennapod.storage.preferences.UserPreferences;
++import org.junit.After;
++import org.junit.Before;
++import org.junit.Test;
++import org.junit.runner.RunWith;
++import org.robolectric.RobolectricTestRunner;
++
++import java.util.ArrayList;
++import java.util.Arrays;
++import java.util.Collections;
++import java.util.Date;
++import java.util.List;
++
++import static org.junit.Assert.assertEquals;
++
++/**
++ * Tests which episodes {@link AutomaticDownloadAlgorithm} downloads, and in which order.
++ */
++@RunWith(RobolectricTestRunner.class)
++public class AutomaticDownloadAlgorithmTest {
++    private Context context;
++    private Feed feed;
++    private final List<String> downloads = new ArrayList<>();
++
++    @Before
++    public void setUp() {
++        context = InstrumentationRegistry.getInstrumentation().getTargetContext();
++        UserPreferences.init(context);
++        UserPreferences.setAllowMobileAutoDownload(true);
++        NetworkUtils.init(context);
++        setBatteryCharging();
++
++        PodDBAdapter.init(context);
++        PodDBAdapter.deleteDatabase();
++
++        DownloadServiceInterface.setImpl(new DownloadServiceInterfaceStub() {
++            @Override
++            public void download(Context context, FeedItem item) {
++                downloads.add(item.getTitle());
++            }
++        });
++
++        feed = new Feed("url", null, "title");
++        feed.setItems(new ArrayList<>());
++    }
++
++    @After
++    public void tearDown() {
++        PodDBAdapter.tearDownTests();
++    }
++
++    @Test
++    public void downloadsNextEpisodeOfQueueWhenPlaceBecomesFree() {
++        setPreferences(2, true);
++        addItem("downloaded", 5, FeedItem.UNPLAYED).getMedia().setDownloaded(true, 1);
++        FeedItem newest = addItem("newest", 4, FeedItem.UNPLAYED);
++        FeedItem middle = addItem("middle", 3, FeedItem.UNPLAYED);
++        FeedItem oldest = addItem("oldest", 2, FeedItem.UNPLAYED);
++        save(Arrays.asList(middle, newest, oldest));
++
++        runAutoDownload();
++
++        assertEquals(Collections.singletonList("middle"), downloads);
++    }
++
++    @Test
++    public void downloadsInboxFromNewestToOldestThenQueueInOrder() {
++        setPreferences(20, true);
++        addItem("inbox old", 1, FeedItem.NEW);
++        FeedItem queueNewest = addItem("queue newest", 6, FeedItem.UNPLAYED);
++        addItem("inbox new", 3, FeedItem.NEW);
++        FeedItem queueOldest = addItem("queue oldest", 2, FeedItem.UNPLAYED);
++        addItem("not in inbox nor queue", 7, FeedItem.UNPLAYED);
++        FeedItem queueMiddle = addItem("queue middle", 4, FeedItem.UNPLAYED);
++        save(Arrays.asList(queueMiddle, queueOldest, queueNewest));
++
++        runAutoDownload();
++
++        assertEquals(Arrays.asList("inbox new", "inbox old", "queue middle", "queue oldest", "queue newest"),
++                downloads);
++    }
++
++    @Test
++    public void downloadsOnlyInboxWhenQueueIsDisabled() {
++        setPreferences(20, false);
++        addItem("inbox old", 1, FeedItem.NEW);
++        addItem("inbox new", 3, FeedItem.NEW);
++        FeedItem queued = addItem("queued", 2, FeedItem.UNPLAYED);
++        save(Collections.singletonList(queued));
++
++        runAutoDownload();
++
++        assertEquals(Arrays.asList("inbox new", "inbox old"), downloads);
++    }
++
++    @SuppressWarnings("deprecation")
++    private void setBatteryCharging() {
++        context.sendStickyBroadcast(new Intent(Intent.ACTION_BATTERY_CHANGED)
++                .putExtra(BatteryManager.EXTRA_STATUS, BatteryManager.BATTERY_STATUS_CHARGING));
++    }
++
++    private void setPreferences(int episodeCacheSize, boolean downloadQueue) {
++        SharedPreferences.Editor editor = PreferenceManager.getDefaultSharedPreferences(context).edit();
++        editor.putString(UserPreferences.PREF_EPISODE_CACHE_SIZE, Integer.toString(episodeCacheSize));
++        editor.putString(UserPreferences.PREF_EPISODE_CLEANUP, Integer.toString(UserPreferences.EPISODE_CLEANUP_NULL));
++        editor.putBoolean(UserPreferences.PREF_AUTODL_GLOBAL, true);
++        editor.putBoolean(UserPreferences.PREF_AUTODL_QUEUE, downloadQueue);
++        editor.commit();
++    }
++
++    private FeedItem addItem(String title, long pubDate, int state) {
++        FeedItem item = new FeedItem(0, title, title, "link", new Date(pubDate), state, feed);
++        item.setMedia(new FeedMedia(item, "http://example.com/" + title, 1, "audio/mp3"));
++        feed.getItems().add(item);
++        return item;
++    }
++
++    private void save(List<FeedItem> queue) {
++        PodDBAdapter adapter = PodDBAdapter.getInstance();
++        adapter.open();
++        adapter.setCompleteFeed(feed);
++        adapter.setQueue(queue);
++        adapter.close();
++    }
++
++    private void runAutoDownload() {
++        new AutomaticDownloadAlgorithm().autoDownloadUndownloadedItems(context).run();
++    }
++}
+diff --git a/parser/feed/src/main/java/de/danoeh/antennapod/parser/feed/util/DateUtils.java b/parser/feed/src/main/java/de/danoeh/antennapod/parser/feed/util/DateUtils.java
+index 331741b..85aa973 100644
+--- a/parser/feed/src/main/java/de/danoeh/antennapod/parser/feed/util/DateUtils.java
++++ b/parser/feed/src/main/java/de/danoeh/antennapod/parser/feed/util/DateUtils.java
+@@ -42,6 +42,10 @@ public abstract class DateUtils {
+         date = date.replaceAll("CEST$", "+0200");
+         date = date.replaceAll("CET$", "+0100");
+ 
++        // RFC 822 also allows "UT" and the single-letter military zones (there is no "J"). RFC 2822 says to
++        // treat the military ones as "-0000". ISO 8601 dates have no space before the time, and are not affected.
++        date = date.replaceAll("(?i)( \\d{1,2}:\\d{2}(:\\d{2})?) ?(UT|[A-IK-Z])$", "$1 +0000");
++
+         // some generators use "Sept" for September
+         date = date.replaceAll("\\bSept\\b", "Sep");
+ 
+diff --git a/parser/feed/src/test/java/de/danoeh/antennapod/parser/feed/element/util/DateUtilsTest.java b/parser/feed/src/test/java/de/danoeh/antennapod/parser/feed/element/util/DateUtilsTest.java
+index 874a47c..217ec10 100644
+--- a/parser/feed/src/test/java/de/danoeh/antennapod/parser/feed/element/util/DateUtilsTest.java
++++ b/parser/feed/src/test/java/de/danoeh/antennapod/parser/feed/element/util/DateUtilsTest.java
+@@ -9,6 +9,7 @@ import java.util.GregorianCalendar;
+ import java.util.TimeZone;
+ 
+ import static org.junit.Assert.assertEquals;
++import static org.junit.Assert.assertNull;
+ 
+ /**
+  * Unit test for {@link DateUtils}.
+@@ -181,4 +182,32 @@ public class DateUtilsTest {
+         final Date actual = DateUtils.parse("Sun 01 Mar 2015 01:00:00 GMT-0400 (EDT)");
+         assertEquals(expected, actual);
+     }
++
++    @Test
++    public void testParseDateWithUniversalTime() {
++        GregorianCalendar exp = new GregorianCalendar(2026, Calendar.DECEMBER, 17, 0, 41, 0);
++        exp.setTimeZone(TimeZone.getTimeZone("UTC"));
++        Date expected = exp.getTime();
++        assertEquals(expected, DateUtils.parse("Thu, 17 Dec 2026 00:41:00 UT"));
++        assertEquals(expected, DateUtils.parse("Thu, 17 Dec 2026 00:41:00 Z"));
++        assertEquals(expected, DateUtils.parse("Thu, 17 Dec 2026 00:41:00Z"));
++        assertEquals(expected, DateUtils.parse("Thu, 17 Dec 2026 00:41:00 ut"));
++        assertEquals(expected, DateUtils.parse("Thu, 17 Dec 2026 00:41 UT"));
++        assertEquals(expected, DateUtils.parse("17 Dec 2026 00:41:00 UT"));
++        assertEquals(expected, DateUtils.parse("17 Dec 26 00:41 Z"));
++        assertEquals(expected, DateUtils.parse("Fri, 17 Dec 2026 00:41:00 UT")); // actually a Thursday
++        assertEquals(expected, DateUtils.parse("Thu, 17 Dec 2026 00:41:00 UTC"));
++        assertEquals(expected, DateUtils.parse("2026-12-17T00:41:00Z"));
++    }
++
++    @Test
++    public void testParseDateWithMilitaryTimezone() {
++        GregorianCalendar exp = new GregorianCalendar(2026, Calendar.DECEMBER, 17, 0, 41, 0);
++        exp.setTimeZone(TimeZone.getTimeZone("UTC"));
++        Date expected = exp.getTime();
++        for (char zone : "ABCDEFGHIKLMNOPQRSTUVWXY".toCharArray()) {
++            assertEquals("Zone " + zone, expected, DateUtils.parse("Thu, 17 Dec 2026 00:41:00 " + zone));
++        }
++        assertNull(DateUtils.parse("Thu, 17 Dec 2026 00:41:00 J"));
++    }
+ }
+diff --git a/playback/service/src/main/java/de/danoeh/antennapod/playback/service/internal/ClockSleepTimer.java b/playback/service/src/main/java/de/danoeh/antennapod/playback/service/internal/ClockSleepTimer.java
+index 8eb87f3..04e4009 100644
+--- a/playback/service/src/main/java/de/danoeh/antennapod/playback/service/internal/ClockSleepTimer.java
++++ b/playback/service/src/main/java/de/danoeh/antennapod/playback/service/internal/ClockSleepTimer.java
+@@ -117,10 +117,7 @@ public class ClockSleepTimer implements SleepTimer {
+         timeLeft = 0;
+         EventBus.getDefault().unregister(this);
+ 
+-        if (shakeListener != null) {
+-            shakeListener.pause();
+-        }
+-        shakeListener = null;
++        stopListeningForShakes();
+         EventBus.getDefault().postSticky(SleepTimerUpdatedEvent.cancelled());
+     }
+ 
+@@ -137,6 +134,14 @@ public class ClockSleepTimer implements SleepTimer {
+     public void updateRemainingTime(long waitingTimeOrEpisodes) {
+         this.timeLeft = waitingTimeOrEpisodes;
+         hasVibrated = false;
++        stopListeningForShakes(); // Starts again when the timer is about to expire
++    }
++
++    private void stopListeningForShakes() {
++        if (shakeListener != null) {
++            shakeListener.pause();
++        }
++        shakeListener = null;
+     }
+ 
+     @Override
+diff --git a/playback/service/src/test/java/de/danoeh/antennapod/playback/service/internal/ClockSleepTimerTest.java b/playback/service/src/test/java/de/danoeh/antennapod/playback/service/internal/ClockSleepTimerTest.java
+index 3a5f1e0..bf8770c 100644
+--- a/playback/service/src/test/java/de/danoeh/antennapod/playback/service/internal/ClockSleepTimerTest.java
++++ b/playback/service/src/test/java/de/danoeh/antennapod/playback/service/internal/ClockSleepTimerTest.java
+@@ -2,6 +2,8 @@ package de.danoeh.antennapod.playback.service.internal;
+ 
+ import android.content.Context;
+ import android.content.ContextWrapper;
++import android.hardware.SensorEventListener;
++import android.hardware.SensorManager;
+ import de.danoeh.antennapod.event.playback.PlaybackPositionEvent;
+ import de.danoeh.antennapod.storage.preferences.SleepTimerPreferences;
+ import org.greenrobot.eventbus.EventBus;
+@@ -9,11 +11,19 @@ import org.junit.After;
+ import org.junit.Before;
+ import org.junit.Test;
+ import org.junit.runner.RunWith;
++import org.mockito.ArgumentCaptor;
+ import org.robolectric.RobolectricTestRunner;
+ import org.robolectric.RuntimeEnvironment;
+ 
+ import static org.junit.Assert.assertEquals;
+ import static org.junit.Assert.assertFalse;
++import static org.mockito.ArgumentMatchers.any;
++import static org.mockito.ArgumentMatchers.anyInt;
++import static org.mockito.Mockito.mock;
++import static org.mockito.Mockito.never;
++import static org.mockito.Mockito.times;
++import static org.mockito.Mockito.verify;
++import static org.mockito.Mockito.when;
+ 
+ @RunWith(RobolectricTestRunner.class)
+ public class ClockSleepTimerTest {
+@@ -75,6 +85,66 @@ public class ClockSleepTimerTest {
+         assertEquals(2, ((CountingClockSleepTimer) timer).vibrations);
+     }
+ 
++    @Test
++    public void stopsListeningForShakesAfterReset() {
++        final SensorManager sensorManager = mockSensorManager();
++        timer.start(60000);
++        timer.updateRemainingTime(5000);
++        timer.playbackPositionUpdate(new PlaybackPositionEvent(0, 60000));
++        SensorEventListener listener = verifyStartedListening(sensorManager, 1);
++        verify(sensorManager, never()).unregisterListener(any(SensorEventListener.class));
++
++        timer.reset();
++        verify(sensorManager).unregisterListener(listener);
++
++        timer.playbackPositionUpdate(new PlaybackPositionEvent(0, 60000));
++        verifyStartedListening(sensorManager, 1);
++
++        timer.updateRemainingTime(5000);
++        timer.playbackPositionUpdate(new PlaybackPositionEvent(0, 60000));
++        verifyStartedListening(sensorManager, 2);
++    }
++
++    @Test
++    public void stopsListeningForShakesAfterExtending() {
++        final SensorManager sensorManager = mockSensorManager();
++        timer.start(5000);
++        timer.playbackPositionUpdate(new PlaybackPositionEvent(0, 60000));
++        SensorEventListener listener = verifyStartedListening(sensorManager, 1);
++        verify(sensorManager, never()).unregisterListener(any(SensorEventListener.class));
++
++        timer.updateRemainingTime(60000);
++        verify(sensorManager).unregisterListener(listener);
++
++        timer.playbackPositionUpdate(new PlaybackPositionEvent(0, 60000));
++        verifyStartedListening(sensorManager, 1);
++
++        timer.updateRemainingTime(5000);
++        timer.playbackPositionUpdate(new PlaybackPositionEvent(0, 60000));
++        verifyStartedListening(sensorManager, 2);
++    }
++
++    /**
++     * Replaces the timer with one that has an accelerometer.
++     */
++    private SensorManager mockSensorManager() {
++        SensorManager sensorManager = mock(SensorManager.class);
++        when(sensorManager.registerListener(any(SensorEventListener.class), any(), anyInt())).thenReturn(true);
++        timer = new ClockSleepTimer(new ContextWrapper(RuntimeEnvironment.getApplication()) {
++            @Override
++            public Object getSystemService(String name) {
++                return Context.SENSOR_SERVICE.equals(name) ? sensorManager : super.getSystemService(name);
++            }
++        });
++        return sensorManager;
++    }
++
++    private SensorEventListener verifyStartedListening(SensorManager sensorManager, int times) {
++        ArgumentCaptor<SensorEventListener> listener = ArgumentCaptor.forClass(SensorEventListener.class);
++        verify(sensorManager, times(times)).registerListener(listener.capture(), any(), anyInt());
++        return listener.getValue();
++    }
++
+     private static class CountingClockSleepTimer extends ClockSleepTimer {
+         int vibrations = 0;
+ 
+diff --git a/storage/database/src/main/java/de/danoeh/antennapod/storage/database/DBReader.java b/storage/database/src/main/java/de/danoeh/antennapod/storage/database/DBReader.java
+index a3df071..7d1be55 100644
+--- a/storage/database/src/main/java/de/danoeh/antennapod/storage/database/DBReader.java
++++ b/storage/database/src/main/java/de/danoeh/antennapod/storage/database/DBReader.java
+@@ -235,7 +235,8 @@ public final class DBReader {
+     }
+ 
+     /**
+-     * Loads episodes that are eligible for automatic download, newest first.
++     * Loads episodes that are eligible for automatic download: first the new episodes, from the newest
++     * to the oldest, then the other episodes of the queue, in the order of the queue.
+      * This should be preferred over loading all new episodes and filtering them in Java.
+      *
+      * @param globalAutoDownloadEnabled Whether automatic download is enabled in the global settings.
+diff --git a/storage/database/src/main/java/de/danoeh/antennapod/storage/database/PodDBAdapter.java b/storage/database/src/main/java/de/danoeh/antennapod/storage/database/PodDBAdapter.java
+index b8a68c5..3c4127f 100644
+--- a/storage/database/src/main/java/de/danoeh/antennapod/storage/database/PodDBAdapter.java
++++ b/storage/database/src/main/java/de/danoeh/antennapod/storage/database/PodDBAdapter.java
+@@ -1139,14 +1139,19 @@ public class PodDBAdapter {
+                 + " WHERE " + KEY_DOWNLOAD_URL + " IS NULL OR " + KEY_DOWNLOAD_URL
+                 + " NOT LIKE '" + Feed.PREFIX_LOCAL_FOLDER + "%')";
+         String queueCondition = includeQueue ? " OR " + SELECT_KEY_IS_IN_QUEUE : "";
++        String isNew = TABLE_NAME_FEED_ITEMS + "." + KEY_READ + "=" + FeedItem.NEW;
++        String queuePosition = "(SELECT " + TABLE_NAME_QUEUE + "." + KEY_ID + " FROM " + TABLE_NAME_QUEUE
++                + " WHERE " + TABLE_NAME_QUEUE + "." + KEY_FEEDITEM + "=" + TABLE_NAME_FEED_ITEMS + "." + KEY_ID + ")";
+         final String query = SELECT_FEED_ITEMS_AND_MEDIA
+                 + " WHERE " + TABLE_NAME_FEED_ITEMS + "." + KEY_AUTO_DOWNLOAD_ENABLED + "!=0"
+                 + " AND " + TABLE_NAME_FEED_MEDIA + "." + KEY_ID + " IS NOT NULL"
+                 + " AND " + TABLE_NAME_FEED_MEDIA + "." + KEY_DOWNLOAD_DATE + "=0"
+                 + " AND " + feedIsNotLocal
+-                + " AND ((" + TABLE_NAME_FEED_ITEMS + "." + KEY_READ + "=" + FeedItem.NEW
++                + " AND ((" + isNew
+                 + " AND " + feedHasAutoDownload + ")" + queueCondition + ")"
+-                + " ORDER BY " + TABLE_NAME_FEED_ITEMS + "." + KEY_PUBDATE + " DESC";
++                + " ORDER BY " + isNew + " DESC,"
++                + " CASE WHEN " + isNew + " THEN " + TABLE_NAME_FEED_ITEMS + "." + KEY_PUBDATE + " END DESC,"
++                + " " + queuePosition;
+         return db.rawQuery(query, null);
+     }
+ 
+diff --git a/ui/i18n/src/main/res/values/strings.xml b/ui/i18n/src/main/res/values/strings.xml
+index 206ce2e..2c0ea5a 100644
+--- a/ui/i18n/src/main/res/values/strings.xml
++++ b/ui/i18n/src/main/res/values/strings.xml
+@@ -930,11 +930,9 @@
+ 
+     <!-- Share episode dialog -->
+     <string name="share_playback_position_dialog_label">Include playback position</string>
+-    <string name="share_dialog_episode_website_label">Episode webpage</string>
+     <string name="share_dialog_for_social">Social message</string>
+     <string name="share_dialog_media_address">Media address</string>
+     <string name="share_dialog_media_file_label">Media file</string>
+-    <string name="share_starting_position_label">Starting from</string>
+ 
+     <!-- Audio controls -->
+     <string name="audio_controls">Audio controls</string>

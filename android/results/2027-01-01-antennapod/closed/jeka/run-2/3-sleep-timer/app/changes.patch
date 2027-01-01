@@ -1,0 +1,381 @@
+diff --git a/app/jeka.project.deps b/app/jeka.project.deps
+index 709b371..ff52f72 100644
+--- a/app/jeka.project.deps
++++ b/app/jeka.project.deps
+@@ -54,8 +54,9 @@ org.apache.commons:commons-lang3:3.22.0
+ commons-io:commons-io:2.5
+ org.jsoup:jsoup:1.15.1
+ com.github.bumptech.glide:glide:4.16.0
+-com.squareup.okhttp3:okhttp:4.12.0
+-com.squareup.okhttp3:okhttp-urlconnection:4.12.0
++com.squareup.okhttp3:okhttp-android:5.4.0
++com.squareup.okhttp3:okhttp-urlconnection:5.4.0
++    !com.squareup.okhttp3:okhttp-jvm
+ org.greenrobot:eventbus:3.3.1
+ io.reactivex.rxjava3:rxandroid:3.0.2
+ io.reactivex.rxjava3:rxjava:3.1.12
+diff --git a/net/common/jeka.project.deps b/net/common/jeka.project.deps
+index 3c31396..4735144 100644
+--- a/net/common/jeka.project.deps
++++ b/net/common/jeka.project.deps
+@@ -2,8 +2,9 @@
+ ../../model
+ ../../net/ssl
+ ../../storage/preferences
+-com.squareup.okhttp3:okhttp:4.12.0
+-com.squareup.okhttp3:okhttp-urlconnection:4.12.0
++com.squareup.okhttp3:okhttp-android:5.4.0
++com.squareup.okhttp3:okhttp-urlconnection:5.4.0
++    !com.squareup.okhttp3:okhttp-jvm
+ 
+ [test]
+ # Runs the JUnit 4 tests on the JUnit Platform of JeKa
+diff --git a/net/common/src/main/java/de/danoeh/antennapod/net/common/RedirectChecker.java b/net/common/src/main/java/de/danoeh/antennapod/net/common/RedirectChecker.java
+index 50f59b9..495b318 100644
+--- a/net/common/src/main/java/de/danoeh/antennapod/net/common/RedirectChecker.java
++++ b/net/common/src/main/java/de/danoeh/antennapod/net/common/RedirectChecker.java
+@@ -6,7 +6,6 @@ import androidx.annotation.NonNull;
+ import androidx.annotation.Nullable;
+ import okhttp3.Request;
+ import okhttp3.Response;
+-import okhttp3.internal.http.StatusLine;
+ 
+ import java.io.IOException;
+ import java.net.HttpURLConnection;
+@@ -15,6 +14,7 @@ import java.util.Collections;
+ 
+ public abstract class RedirectChecker {
+     private static final String TAG = "RedirectChecker";
++    private static final int HTTP_PERM_REDIRECT = 308;
+ 
+     @Nullable
+     public static String getNewUrlIfPermanentRedirect(Response response) {
+@@ -31,7 +31,7 @@ public abstract class RedirectChecker {
+         int firstCode = responses.get(0).code();
+         String firstUrl = responses.get(0).request().url().toString();
+         String secondUrl = responses.get(1).request().url().toString();
+-        if (firstCode == HttpURLConnection.HTTP_MOVED_PERM || firstCode == StatusLine.HTTP_PERM_REDIRECT) {
++        if (firstCode == HttpURLConnection.HTTP_MOVED_PERM || firstCode == HTTP_PERM_REDIRECT) {
+             Log.d(TAG, "Detected permanent redirect from " + firstUrl + " to " + secondUrl);
+             return secondUrl;
+         } else if (secondUrl.equals(firstUrl.replace("http://", "https://"))) {
+diff --git a/net/discovery/jeka.project.deps b/net/discovery/jeka.project.deps
+index e6062f3..516a961 100644
+--- a/net/discovery/jeka.project.deps
++++ b/net/discovery/jeka.project.deps
+@@ -5,5 +5,5 @@
+ ../../ui/i18n
+ io.reactivex.rxjava3:rxandroid:3.0.2
+ io.reactivex.rxjava3:rxjava:3.1.12
+-com.squareup.okhttp3:okhttp:4.12.0
++com.squareup.okhttp3:okhttp-android:5.4.0
+ 
+diff --git a/net/download/service/jeka.project.deps b/net/download/service/jeka.project.deps
+index e50ed1c..bcd2ef8 100644
+--- a/net/download/service/jeka.project.deps
++++ b/net/download/service/jeka.project.deps
+@@ -16,8 +16,9 @@ androidx.core:core:1.18.0
+ androidx.documentfile:documentfile:1.1.0
+ androidx.work:work-runtime:2.11.2
+ com.google.android.material:material:1.14.0
+-com.squareup.okhttp3:okhttp:4.12.0
+-com.squareup.okhttp3:okhttp-urlconnection:4.12.0
++com.squareup.okhttp3:okhttp-android:5.4.0
++com.squareup.okhttp3:okhttp-urlconnection:5.4.0
++    !com.squareup.okhttp3:okhttp-jvm
+ commons-io:commons-io:2.5
+ org.apache.commons:commons-lang3:3.22.0
+ org.greenrobot:eventbus:3.3.1
+diff --git a/net/ssl/jeka.project.deps b/net/ssl/jeka.project.deps
+index 4edfe2a..5ca1b9a 100644
+--- a/net/ssl/jeka.project.deps
++++ b/net/ssl/jeka.project.deps
+@@ -1,5 +1,5 @@
+ [compile]
+ androidx.appcompat:appcompat:1.8.0
+-com.squareup.okhttp3:okhttp:4.12.0
++com.squareup.okhttp3:okhttp-android:5.4.0
+ org.conscrypt:conscrypt-android:2.9.0
+ 
+diff --git a/net/sync/gpoddernet/jeka.project.deps b/net/sync/gpoddernet/jeka.project.deps
+index 36306c3..7e2b61d 100644
+--- a/net/sync/gpoddernet/jeka.project.deps
++++ b/net/sync/gpoddernet/jeka.project.deps
+@@ -1,7 +1,7 @@
+ [compile]
+ ../../../net/sync/service-interface
+ androidx.appcompat:appcompat:1.8.0
+-com.squareup.okhttp3:okhttp:4.12.0
++com.squareup.okhttp3:okhttp-android:5.4.0
+ org.apache.commons:commons-lang3:3.22.0
+ commons-io:commons-io:2.5
+ io.reactivex.rxjava3:rxandroid:3.0.2
+diff --git a/net/sync/service/jeka.project.deps b/net/sync/service/jeka.project.deps
+index 9813346..1c5c8b2 100644
+--- a/net/sync/service/jeka.project.deps
++++ b/net/sync/service/jeka.project.deps
+@@ -13,7 +13,7 @@ androidx.core:core:1.18.0
+ androidx.work:work-runtime:2.11.2
+ org.greenrobot:eventbus:3.3.1
+ org.apache.commons:commons-lang3:3.22.0
+-com.squareup.okhttp3:okhttp:4.12.0
++com.squareup.okhttp3:okhttp-android:5.4.0
+ io.reactivex.rxjava3:rxandroid:3.0.2
+ io.reactivex.rxjava3:rxjava:3.1.12
+ com.google.guava:guava:31.0.1-android
+diff --git a/parser/feed/src/main/java/de/danoeh/antennapod/parser/feed/util/DateUtils.java b/parser/feed/src/main/java/de/danoeh/antennapod/parser/feed/util/DateUtils.java
+index 331741b..758c823 100644
+--- a/parser/feed/src/main/java/de/danoeh/antennapod/parser/feed/util/DateUtils.java
++++ b/parser/feed/src/main/java/de/danoeh/antennapod/parser/feed/util/DateUtils.java
+@@ -9,12 +9,15 @@ import java.text.SimpleDateFormat;
+ import java.util.Date;
+ import java.util.Locale;
+ import java.util.TimeZone;
++import java.util.regex.Pattern;
+ 
+ /**
+  * Parses several date formats.
+  */
+ public abstract class DateUtils {
+     private static final TimeZone TIME_ZONE_GMT = TimeZone.getTimeZone("GMT");
++    /** "UT", "Z" and the military zones of RFC 822. RFC 2822 says to treat the military ones as "-0000". */
++    private static final Pattern RFC822_UTC_ZONE = Pattern.compile("(?<=\\d)\\s*(UT|[A-IK-Z])\\s*$");
+     private static final ThreadLocal<SimpleDateFormat> RFC822_DATE_FORMAT = new ThreadLocal<>() {
+         @Override
+         protected SimpleDateFormat initialValue() {
+@@ -28,12 +31,14 @@ public abstract class DateUtils {
+         if (input == null) {
+             throw new IllegalArgumentException("Date must not be null");
+         }
++        // SimpleDateFormat does not know these zones
++        String date = RFC822_UTC_ZONE.matcher(input).replaceFirst(" +0000");
+         try {
+-            return RFC822_DATE_FORMAT.get().parse(input);
++            return RFC822_DATE_FORMAT.get().parse(date);
+         } catch (ParseException ignored) {
+             // Feed not following the specification? Now start all our expensive workarounds.
+         }
+-        String date = input.trim().replace('/', '-').replaceAll("( ){2,}+", " ");
++        date = date.trim().replace('/', '-').replaceAll("( ){2,}+", " ");
+ 
+         // remove colon from timezone to avoid differences between Android and Java SimpleDateFormat
+         date = date.replaceAll("([+-]\\d\\d):(\\d\\d)$", "$1$2");
+diff --git a/parser/feed/src/test/java/de/danoeh/antennapod/parser/feed/element/util/DateUtilsTest.java b/parser/feed/src/test/java/de/danoeh/antennapod/parser/feed/element/util/DateUtilsTest.java
+index 874a47c..d77f0ad 100644
+--- a/parser/feed/src/test/java/de/danoeh/antennapod/parser/feed/element/util/DateUtilsTest.java
++++ b/parser/feed/src/test/java/de/danoeh/antennapod/parser/feed/element/util/DateUtilsTest.java
+@@ -9,6 +9,7 @@ import java.util.GregorianCalendar;
+ import java.util.TimeZone;
+ 
+ import static org.junit.Assert.assertEquals;
++import static org.junit.Assert.assertNull;
+ 
+ /**
+  * Unit test for {@link DateUtils}.
+@@ -181,4 +182,50 @@ public class DateUtilsTest {
+         final Date actual = DateUtils.parse("Sun 01 Mar 2015 01:00:00 GMT-0400 (EDT)");
+         assertEquals(expected, actual);
+     }
++
++    @Test
++    public void testParseDateWithUniversalTime() {
++        final Date expected = utcDate(2026, Calendar.DECEMBER, 17, 0, 41, 0);
++        assertEquals(expected, DateUtils.parse("Thu, 17 Dec 2026 00:41:00 UT"));
++        assertEquals(expected, DateUtils.parse("Thu, 17 Dec 2026 00:41:00 UT "));
++        assertEquals(expected, DateUtils.parse("Thu, 17 Dec 2026 00:41 UT"));
++        assertEquals(expected, DateUtils.parse("17 Dec 2026 00:41:00 UT"));
++        assertEquals(expected, DateUtils.parse("17 Dec 26 00:41 UT"));
++        assertEquals(expected, DateUtils.parse("Mon, 17 Dec 2026 00:41 UT")); // actually a Thursday
++        assertEquals(expected, DateUtils.parse("Thu, 17 Dec 2026 00:41:00 UTC"));
++    }
++
++    @Test
++    public void testParseDateWithSingleLetterTimezone() {
++        final Date expected = utcDate(2026, Calendar.DECEMBER, 17, 0, 41, 0);
++        for (char zone = 'A'; zone <= 'Z'; zone++) {
++            if (zone == 'J') {
++                continue; // not a time zone
++            }
++            assertEquals(expected, DateUtils.parse("Thu, 17 Dec 2026 00:41:00 " + zone));
++            assertEquals(expected, DateUtils.parse("Thu, 17 Dec 2026 00:41 " + zone));
++        }
++        assertEquals(expected, DateUtils.parse("Thu, 17 Dec 2026 00:41:00Z"));
++    }
++
++    @Test
++    public void testParseDateWithUnknownSingleLetterTimezone() {
++        assertNull(DateUtils.parse("Thu, 17 Dec 2026 00:41:00 J"));
++    }
++
++    @Test
++    public void testParseIsoDateWithZuluTimezone() {
++        final Date expected = utcDate(2026, Calendar.DECEMBER, 17, 0, 41, 0);
++        assertEquals(expected, DateUtils.parse("2026-12-17T00:41:00Z"));
++        assertEquals(expected, DateUtils.parse("2026-12-17T00:41:00 Z"));
++        assertEquals(expected, DateUtils.parse("2026-12-17T00:41:00.0Z"));
++        assertEquals(expected, DateUtils.parse("2026-12-17T00:41:00.000000Z"));
++        assertEquals(utcDate(2026, Calendar.DECEMBER, 17, 0, 0, 0), DateUtils.parse("2026-12-17Z"));
++    }
++
++    private static Date utcDate(int year, int month, int day, int hour, int minute, int second) {
++        final GregorianCalendar calendar = new GregorianCalendar(year, month, day, hour, minute, second);
++        calendar.setTimeZone(TimeZone.getTimeZone("UTC"));
++        return calendar.getTime();
++    }
+ }
+diff --git a/playback/service/src/main/java/de/danoeh/antennapod/playback/service/internal/ClockSleepTimer.java b/playback/service/src/main/java/de/danoeh/antennapod/playback/service/internal/ClockSleepTimer.java
+index 8eb87f3..f4925a9 100644
+--- a/playback/service/src/main/java/de/danoeh/antennapod/playback/service/internal/ClockSleepTimer.java
++++ b/playback/service/src/main/java/de/danoeh/antennapod/playback/service/internal/ClockSleepTimer.java
+@@ -117,11 +117,15 @@ public class ClockSleepTimer implements SleepTimer {
+         timeLeft = 0;
+         EventBus.getDefault().unregister(this);
+ 
++        stopListeningForShakes();
++        EventBus.getDefault().postSticky(SleepTimerUpdatedEvent.cancelled());
++    }
++
++    private void stopListeningForShakes() {
+         if (shakeListener != null) {
+             shakeListener.pause();
+         }
+         shakeListener = null;
+-        EventBus.getDefault().postSticky(SleepTimerUpdatedEvent.cancelled());
+     }
+ 
+     protected Context getContext() {
+@@ -137,6 +141,7 @@ public class ClockSleepTimer implements SleepTimer {
+     public void updateRemainingTime(long waitingTimeOrEpisodes) {
+         this.timeLeft = waitingTimeOrEpisodes;
+         hasVibrated = false;
++        stopListeningForShakes();
+     }
+ 
+     @Override
+diff --git a/playback/service/src/test/java/de/danoeh/antennapod/playback/service/internal/ClockSleepTimerTest.java b/playback/service/src/test/java/de/danoeh/antennapod/playback/service/internal/ClockSleepTimerTest.java
+index 3a5f1e0..ce12405 100644
+--- a/playback/service/src/test/java/de/danoeh/antennapod/playback/service/internal/ClockSleepTimerTest.java
++++ b/playback/service/src/test/java/de/danoeh/antennapod/playback/service/internal/ClockSleepTimerTest.java
+@@ -2,6 +2,8 @@ package de.danoeh.antennapod.playback.service.internal;
+ 
+ import android.content.Context;
+ import android.content.ContextWrapper;
++import android.hardware.Sensor;
++import android.hardware.SensorManager;
+ import de.danoeh.antennapod.event.playback.PlaybackPositionEvent;
+ import de.danoeh.antennapod.storage.preferences.SleepTimerPreferences;
+ import org.greenrobot.eventbus.EventBus;
+@@ -11,6 +13,9 @@ import org.junit.Test;
+ import org.junit.runner.RunWith;
+ import org.robolectric.RobolectricTestRunner;
+ import org.robolectric.RuntimeEnvironment;
++import org.robolectric.Shadows;
++import org.robolectric.shadows.ShadowSensor;
++import org.robolectric.shadows.ShadowSensorManager;
+ 
+ import static org.junit.Assert.assertEquals;
+ import static org.junit.Assert.assertFalse;
+@@ -75,6 +80,49 @@ public class ClockSleepTimerTest {
+         assertEquals(2, ((CountingClockSleepTimer) timer).vibrations);
+     }
+ 
++    @Test
++    public void stopsListeningForShakesAfterReset() {
++        ShadowSensorManager sensorManager = setUpAccelerometer();
++        timer.start(20000);
++        timer.playbackPositionUpdate(new PlaybackPositionEvent(0, 60000));
++        assertEquals(0, sensorManager.getListeners().size());
++        timer.updateRemainingTime(5000);
++        timer.playbackPositionUpdate(new PlaybackPositionEvent(0, 60000));
++        assertEquals(1, sensorManager.getListeners().size());
++
++        timer.reset();
++        assertEquals(0, sensorManager.getListeners().size());
++        timer.playbackPositionUpdate(new PlaybackPositionEvent(0, 60000));
++        assertEquals(0, sensorManager.getListeners().size());
++    }
++
++    @Test
++    public void stopsListeningForShakesAfterExtending() {
++        ShadowSensorManager sensorManager = setUpAccelerometer();
++        timer.start(5000);
++        timer.playbackPositionUpdate(new PlaybackPositionEvent(0, 60000));
++        assertEquals(1, sensorManager.getListeners().size());
++
++        timer.updateRemainingTime(20000);
++        assertEquals(0, sensorManager.getListeners().size());
++        timer.playbackPositionUpdate(new PlaybackPositionEvent(0, 60000));
++        assertEquals(0, sensorManager.getListeners().size());
++
++        // Last seconds of the new countdown
++        timer.updateRemainingTime(5000);
++        timer.playbackPositionUpdate(new PlaybackPositionEvent(0, 60000));
++        assertEquals(1, sensorManager.getListeners().size());
++    }
++
++    private ShadowSensorManager setUpAccelerometer() {
++        Context context = RuntimeEnvironment.getApplication();
++        ShadowSensorManager sensorManager = Shadows.shadowOf(
++                (SensorManager) context.getSystemService(Context.SENSOR_SERVICE));
++        sensorManager.addSensor(ShadowSensor.newInstance(Sensor.TYPE_ACCELEROMETER));
++        timer = new CountingClockSleepTimer(context);
++        return sensorManager;
++    }
++
+     private static class CountingClockSleepTimer extends ClockSleepTimer {
+         int vibrations = 0;
+ 
+diff --git a/ui/chapters/jeka.project.deps b/ui/chapters/jeka.project.deps
+index 4bb99bd..1425af9 100644
+--- a/ui/chapters/jeka.project.deps
++++ b/ui/chapters/jeka.project.deps
+@@ -7,7 +7,7 @@
+ ../../storage/database
+ commons-io:commons-io:2.5
+ org.apache.commons:commons-lang3:3.22.0
+-com.squareup.okhttp3:okhttp:4.12.0
++com.squareup.okhttp3:okhttp-android:5.4.0
+ 
+ [test]
+ # Runs the JUnit 4 tests on the JUnit Platform of JeKa
+diff --git a/ui/glide/jeka.project.deps b/ui/glide/jeka.project.deps
+index 2233aad..e8f534c 100644
+--- a/ui/glide/jeka.project.deps
++++ b/ui/glide/jeka.project.deps
+@@ -4,7 +4,8 @@
+ androidx.palette:palette:1.0.0
+ com.github.bumptech.glide:glide:4.16.0
+ com.github.bumptech.glide:okhttp3-integration:4.16.0
+-com.squareup.okhttp3:okhttp:4.12.0
++    !com.squareup.okhttp3:okhttp
++com.squareup.okhttp3:okhttp-android:5.4.0
+ commons-io:commons-io:2.5
+ 
+ [processor]
+diff --git a/ui/preferences/jeka.project.deps b/ui/preferences/jeka.project.deps
+index 7cbe268..a033c92 100644
+--- a/ui/preferences/jeka.project.deps
++++ b/ui/preferences/jeka.project.deps
+@@ -19,8 +19,9 @@ androidx.work:work-runtime:2.11.2
+ io.reactivex.rxjava3:rxandroid:3.0.2
+ io.reactivex.rxjava3:rxjava:3.1.12
+ com.github.bumptech.glide:glide:4.16.0
+-com.squareup.okhttp3:okhttp:4.12.0
+-com.squareup.okhttp3:okhttp-urlconnection:4.12.0
++com.squareup.okhttp3:okhttp-android:5.4.0
++com.squareup.okhttp3:okhttp-urlconnection:5.4.0
++    !com.squareup.okhttp3:okhttp-jvm
+ org.greenrobot:eventbus:3.3.1
+ com.bytehamster:lib.preferencesearch:2.7.3
+ 
+diff --git a/ui/transcript/jeka.project.deps b/ui/transcript/jeka.project.deps
+index a2f5fed..b9d4d69 100644
+--- a/ui/transcript/jeka.project.deps
++++ b/ui/transcript/jeka.project.deps
+@@ -5,5 +5,5 @@
+ ../../parser/transcript
+ commons-io:commons-io:2.5
+ org.apache.commons:commons-lang3:3.22.0
+-com.squareup.okhttp3:okhttp:4.12.0
++com.squareup.okhttp3:okhttp-android:5.4.0
+ 
