@@ -1,0 +1,491 @@
+{
+  "tool": "jeka",
+  "series": "closed",
+  "run": 2,
+  "date": "2027-01-01T14:38:15+00:00",
+  "success": true,
+  "stopped_by_limit": null,
+  "tokens": {
+    "input": 86,
+    "cache_write": 260706,
+    "cache_read": 4950803,
+    "output": 56832,
+    "thinking": 13749,
+    "total": 5268427
+  },
+  "seconds": 977.7,
+  "build_seconds": 538.3,
+  "download_seconds": 59,
+  "download_mb": 37.8,
+  "cost_usd": 4.2128,
+  "turns": 52,
+  "tool_calls": 47,
+  "builds": 19,
+  "failed_builds": 2,
+  "read_tokens_estimate": {
+    "other": 73591,
+    "build": 26944,
+    "web": 4088
+  },
+  "web_commands": [
+    "cd /tmp; for a in okhttp okhttp-android okhttp-jvm okhttp-urlconnection okhttp-java-net-cookiejar okhttp-bom; do echo \"== $a\"; curl -s https://repo1.maven.org/maven2/com/squareup/okhttp3/$a/5.4.0/$a-5.4.0.pom | grep -vE \"license|developer|scm\" | sed -n '/<packaging>\\|<depend/,$p'; done; curl -s http",
+    "cd /work; sed -i -E 's/^(com\\.squareup\\.okhttp3:[a-z-]+):4\\.12\\.0/\\1:5.4.0/' $(git ls-files '*jeka.project.deps')\ngit diff --stat\nfor d in app net/common; do (cd $d; echo \"== $d\"; jeka project: depTree > /tmp/tree-$(basename $d).txt 2>&1; grep -nE -B1 \"okhttp|okio|startup-runtime|ERR|WARN\" /tmp/tree",
+    "cd /work\nS=storage/database/src/main/java/de/danoeh/antennapod/storage/database\ncat > /tmp/p.patch <<'E'\n--- a/storage/database/src/main/java/de/danoeh/antennapod/storage/database/PodDBAdapter.java\n+++ b/storage/database/src/main/java/de/danoeh/antennapod/storage/database/PodDBAdapter.java\n@@ -1139,",
+    "cd /work\nO=app/src/main/java/de/danoeh/antennapod/ui/screen/onlinefeedview\nsed -i 's/^import android.os.Bundle;/import android.net.Uri;\\n&/;s/^import de.danoeh.antennapod.model.feed.Feed;/&\\nimport de.danoeh.antennapod.model.feed.FeedItem;/;s/^import de.danoeh.antennapod.ui.screen.feed.FeedItemlistF"
+  ],
+  "steps": [
+    {
+      "step": "1-dates",
+      "success": true,
+      "seconds": 103.3,
+      "stopped_by_limit": null,
+      "tests": {
+        "tests": 437,
+        "failures": 0,
+        "reports": 17
+      },
+      "acceptance": {
+        "accepted": true,
+        "reason": null,
+        "checks": [
+          {
+            "name": "the unit tests pass",
+            "ok": true,
+            "detail": ""
+          },
+          {
+            "name": "the debug app builds",
+            "ok": true,
+            "detail": ""
+          },
+          {
+            "name": "tests of the authors: DateUtilsTest",
+            "ok": true,
+            "detail": "18 tests, 0 failed"
+          },
+          {
+            "name": "the agent wrote unit tests",
+            "ok": true,
+            "detail": ""
+          }
+        ]
+      },
+      "tokens": {
+        "input": 12,
+        "cache_write": 44104,
+        "cache_read": 155744,
+        "output": 9247,
+        "thinking": 3355,
+        "total": 209107
+      },
+      "tokens_complete": true,
+      "cost_usd": 0.5689688,
+      "raw_model_usage": {
+        "claude-opus-5-6": {
+          "inputTokens": 12,
+          "outputTokens": 9247,
+          "cacheReadInputTokens": 155744,
+          "cacheCreationInputTokens": 44104,
+          "webSearchRequests": 0,
+          "costUSD": 0.5689688,
+          "contextWindow": 1000000,
+          "maxOutputTokens": 128000,
+          "thinkingTokens": 3355,
+          "cacheCreationEphemeral5mInputTokens": 0,
+          "cacheCreationEphemeral1hInputTokens": 44104,
+          "canonicalModel": "claude-opus-5-6",
+          "provider": "firstParty",
+          "costBasis": "list"
+        }
+      },
+      "turns": 6,
+      "tool_calls": 5,
+      "tool_calls_by_name": {
+        "Bash": 5
+      },
+      "builds": 2,
+      "failed_builds": 0,
+      "build_seconds": 25.9,
+      "read_tokens_estimate": {
+        "other": 5646,
+        "build": 1617
+      },
+      "web_commands": [],
+      "models": [
+        "claude-opus-5-6"
+      ],
+      "agent_error": false,
+      "agent_finished": true,
+      "download_seconds": 4,
+      "download_mb": 0.0
+    },
+    {
+      "step": "2-okhttp",
+      "success": true,
+      "seconds": 260.3,
+      "stopped_by_limit": null,
+      "tests": {
+        "tests": 437,
+        "failures": 0,
+        "reports": 17
+      },
+      "acceptance": {
+        "accepted": true,
+        "reason": null,
+        "checks": [
+          {
+            "name": "the unit tests pass",
+            "ok": true,
+            "detail": ""
+          },
+          {
+            "name": "the debug app builds",
+            "ok": true,
+            "detail": ""
+          },
+          {
+            "name": "only OkHttp 5.4.0 is in the app",
+            "ok": true,
+            "detail": "[['5.4.0']]"
+          }
+        ]
+      },
+      "tokens": {
+        "input": 20,
+        "cache_write": 54502,
+        "cache_read": 661859,
+        "output": 6996,
+        "thinking": 1520,
+        "total": 723377
+      },
+      "tokens_complete": true,
+      "cost_usd": 0.7083878000000002,
+      "raw_model_usage": {
+        "claude-opus-5-6": {
+          "inputTokens": 32,
+          "outputTokens": 16243,
+          "thinkingTokens": 4875,
+          "cacheReadInputTokens": 817603,
+          "cacheCreationInputTokens": 98606,
+          "cacheCreationEphemeral5mInputTokens": 0,
+          "cacheCreationEphemeral1hInputTokens": 98606,
+          "webSearchRequests": 0,
+          "costUSD": 1.2773566000000003,
+          "contextWindow": 1000000,
+          "maxOutputTokens": 128000,
+          "canonicalModel": "claude-opus-5-6",
+          "provider": "firstParty",
+          "costBasis": "list"
+        }
+      },
+      "turns": 13,
+      "tool_calls": 12,
+      "tool_calls_by_name": {
+        "Bash": 12
+      },
+      "builds": 7,
+      "failed_builds": 0,
+      "build_seconds": 203.8,
+      "read_tokens_estimate": {
+        "other": 6327,
+        "build": 17127,
+        "web": 4088
+      },
+      "web_commands": [
+        "cd /tmp; for a in okhttp okhttp-android okhttp-jvm okhttp-urlconnection okhttp-java-net-cookiejar okhttp-bom; do echo \"== $a\"; curl -s https://repo1.maven.org/maven2/com/squareup/okhttp3/$a/5.4.0/$a-5.4.0.pom | grep -vE \"license|developer|scm\" | sed -n '/<packaging>\\|<depend/,$p'; done; curl -s http",
+        "cd /work; sed -i -E 's/^(com\\.squareup\\.okhttp3:[a-z-]+):4\\.12\\.0/\\1:5.4.0/' $(git ls-files '*jeka.project.deps')\ngit diff --stat\nfor d in app net/common; do (cd $d; echo \"== $d\"; jeka project: depTree > /tmp/tree-$(basename $d).txt 2>&1; grep -nE -B1 \"okhttp|okio|startup-runtime|ERR|WARN\" /tmp/tree"
+      ],
+      "models": [
+        "claude-opus-5-6"
+      ],
+      "agent_error": false,
+      "agent_finished": true,
+      "download_seconds": 30,
+      "download_mb": 3.6
+    },
+    {
+      "step": "3-sleep-timer",
+      "success": true,
+      "seconds": 81.9,
+      "stopped_by_limit": null,
+      "tests": {
+        "tests": 439,
+        "failures": 0,
+        "reports": 17
+      },
+      "acceptance": {
+        "accepted": true,
+        "reason": null,
+        "checks": [
+          {
+            "name": "the unit tests pass",
+            "ok": true,
+            "detail": ""
+          },
+          {
+            "name": "the debug app builds",
+            "ok": true,
+            "detail": ""
+          },
+          {
+            "name": "tests of the authors: ClockSleepTimerTest",
+            "ok": true,
+            "detail": "5 tests, 0 failed"
+          },
+          {
+            "name": "only OkHttp 5.4.0 is in the app",
+            "ok": true,
+            "detail": "[['5.4.0']]"
+          },
+          {
+            "name": "the agent wrote unit tests",
+            "ok": true,
+            "detail": ""
+          }
+        ]
+      },
+      "tokens": {
+        "input": 14,
+        "cache_write": 19665,
+        "cache_read": 648099,
+        "output": 4267,
+        "thinking": 431,
+        "total": 672045
+      },
+      "tokens_complete": true,
+      "cost_usd": 0.3723357999999999,
+      "raw_model_usage": {
+        "claude-opus-5-6": {
+          "inputTokens": 46,
+          "outputTokens": 20510,
+          "thinkingTokens": 5306,
+          "cacheReadInputTokens": 1465702,
+          "cacheCreationInputTokens": 118271,
+          "cacheCreationEphemeral5mInputTokens": 0,
+          "cacheCreationEphemeral1hInputTokens": 118271,
+          "webSearchRequests": 0,
+          "costUSD": 1.6496924000000002,
+          "contextWindow": 1000000,
+          "maxOutputTokens": 128000,
+          "canonicalModel": "claude-opus-5-6",
+          "provider": "firstParty",
+          "costBasis": "list"
+        }
+      },
+      "turns": 6,
+      "tool_calls": 5,
+      "tool_calls_by_name": {
+        "Bash": 5
+      },
+      "builds": 4,
+      "failed_builds": 2,
+      "build_seconds": 45.9,
+      "read_tokens_estimate": {
+        "other": 4475,
+        "build": 4519
+      },
+      "web_commands": [],
+      "models": [
+        "claude-opus-5-6"
+      ],
+      "agent_error": false,
+      "agent_finished": true,
+      "download_seconds": 7,
+      "download_mb": 0.1
+    },
+    {
+      "step": "4-queue-order",
+      "success": true,
+      "seconds": 120.1,
+      "stopped_by_limit": null,
+      "tests": {
+        "tests": 444,
+        "failures": 0,
+        "reports": 17
+      },
+      "acceptance": {
+        "accepted": true,
+        "reason": null,
+        "checks": [
+          {
+            "name": "the unit tests pass",
+            "ok": true,
+            "detail": ""
+          },
+          {
+            "name": "the debug app builds",
+            "ok": true,
+            "detail": ""
+          },
+          {
+            "name": "tests of the authors: AutomaticDownloadAlgorithmTest",
+            "ok": true,
+            "detail": "3 tests, 0 failed"
+          },
+          {
+            "name": "only OkHttp 5.4.0 is in the app",
+            "ok": true,
+            "detail": "[['5.4.0']]"
+          },
+          {
+            "name": "the agent wrote unit tests",
+            "ok": true,
+            "detail": ""
+          }
+        ]
+      },
+      "tokens": {
+        "input": 14,
+        "cache_write": 45973,
+        "cache_read": 835459,
+        "output": 7969,
+        "thinking": 1277,
+        "total": 889415
+      },
+      "tokens_complete": true,
+      "cost_usd": 0.6943117999999999,
+      "raw_model_usage": {
+        "claude-opus-5-6": {
+          "inputTokens": 60,
+          "outputTokens": 28479,
+          "thinkingTokens": 6583,
+          "cacheReadInputTokens": 2301161,
+          "cacheCreationInputTokens": 164244,
+          "cacheCreationEphemeral5mInputTokens": 0,
+          "cacheCreationEphemeral1hInputTokens": 164244,
+          "webSearchRequests": 0,
+          "costUSD": 2.3440042,
+          "contextWindow": 1000000,
+          "maxOutputTokens": 128000,
+          "canonicalModel": "claude-opus-5-6",
+          "provider": "firstParty",
+          "costBasis": "list"
+        }
+      },
+      "turns": 8,
+      "tool_calls": 7,
+      "tool_calls_by_name": {
+        "Bash": 7
+      },
+      "builds": 2,
+      "failed_builds": 0,
+      "build_seconds": 59.8,
+      "read_tokens_estimate": {
+        "other": 19471,
+        "build": 1939
+      },
+      "web_commands": [
+        "cd /work\nS=storage/database/src/main/java/de/danoeh/antennapod/storage/database\ncat > /tmp/p.patch <<'E'\n--- a/storage/database/src/main/java/de/danoeh/antennapod/storage/database/PodDBAdapter.java\n+++ b/storage/database/src/main/java/de/danoeh/antennapod/storage/database/PodDBAdapter.java\n@@ -1139,"
+      ],
+      "models": [
+        "claude-opus-5-6"
+      ],
+      "agent_error": false,
+      "agent_finished": true,
+      "download_seconds": 5,
+      "download_mb": 0.1
+    },
+    {
+      "step": "5-episode-links",
+      "success": true,
+      "seconds": 412.1,
+      "stopped_by_limit": null,
+      "tests": {
+        "tests": 469,
+        "failures": 0,
+        "reports": 17
+      },
+      "acceptance": {
+        "accepted": true,
+        "reason": null,
+        "checks": [
+          {
+            "name": "the unit tests pass",
+            "ok": true,
+            "detail": ""
+          },
+          {
+            "name": "the debug app builds",
+            "ok": true,
+            "detail": ""
+          },
+          {
+            "name": "tests of the authors: EpisodeMatcherTest",
+            "ok": true,
+            "detail": "7 tests, 0 failed"
+          },
+          {
+            "name": "tests of the authors: ShareUtilsTest",
+            "ok": true,
+            "detail": "5 tests, 0 failed"
+          },
+          {
+            "name": "tests of the authors: UrlCheckerTest",
+            "ok": true,
+            "detail": "39 tests, 0 failed"
+          },
+          {
+            "name": "only OkHttp 5.4.0 is in the app",
+            "ok": true,
+            "detail": "[['5.4.0']]"
+          },
+          {
+            "name": "the agent wrote unit tests",
+            "ok": true,
+            "detail": ""
+          }
+        ]
+      },
+      "tokens": {
+        "input": 26,
+        "cache_write": 96462,
+        "cache_read": 2649642,
+        "output": 28353,
+        "thinking": 7166,
+        "total": 2774483
+      },
+      "tokens_complete": true,
+      "cost_usd": 1.8687884000000001,
+      "raw_model_usage": {
+        "claude-opus-5-6": {
+          "inputTokens": 86,
+          "outputTokens": 56832,
+          "thinkingTokens": 13749,
+          "cacheReadInputTokens": 4950803,
+          "cacheCreationInputTokens": 260706,
+          "cacheCreationEphemeral5mInputTokens": 0,
+          "cacheCreationEphemeral1hInputTokens": 260706,
+          "webSearchRequests": 0,
+          "costUSD": 4.2127926,
+          "contextWindow": 1000000,
+          "maxOutputTokens": 128000,
+          "canonicalModel": "claude-opus-5-6",
+          "provider": "firstParty",
+          "costBasis": "list"
+        }
+      },
+      "turns": 19,
+      "tool_calls": 18,
+      "tool_calls_by_name": {
+        "Bash": 18
+      },
+      "builds": 4,
+      "failed_builds": 0,
+      "build_seconds": 202.9,
+      "read_tokens_estimate": {
+        "other": 37672,
+        "build": 1742
+      },
+      "web_commands": [
+        "cd /work\nO=app/src/main/java/de/danoeh/antennapod/ui/screen/onlinefeedview\nsed -i 's/^import android.os.Bundle;/import android.net.Uri;\\n&/;s/^import de.danoeh.antennapod.model.feed.Feed;/&\\nimport de.danoeh.antennapod.model.feed.FeedItem;/;s/^import de.danoeh.antennapod.ui.screen.feed.FeedItemlistF"
+      ],
+      "models": [
+        "claude-opus-5-6"
+      ],
+      "agent_error": false,
+      "agent_finished": true,
+      "download_seconds": 13,
+      "download_mb": 34.0
+    }
+  ]
+}
