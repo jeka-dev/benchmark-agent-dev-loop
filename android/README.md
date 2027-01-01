@@ -221,8 +221,13 @@ Campaign [2027-01-01-antennapod](results/2027-01-01-antennapod/report.md): media
 - **A bug of the Android plugin hit 4 JeKa runs out of 5.** When the agent built a copy of the project at the same time, as to compare with
   and without its fix, a module went missing from the classpath, and the next builds kept failing until the agent found the cached file to
   delete. Fixed since in [android-plugin#57](https://github.com/jeka-dev/android-plugin/pull/57): these runs don't have the fix.
-- **The bug doesn't explain everything**: the run which didn't meet it still cost $4.10. The agents also ran more builds with JeKa, read
-  twice as much build output, and read its documentation, which they hardly did with Gradle.
+- **The bug isn't the reason of the gap.** With the fix, no run met it again, and the cost is the same: $4.21 (3.80 – 4.31), 5.3 M tokens,
+  16.2 min, median of 3 runs ([campaign](results/2027-01-01-antennapod-aar-fix/report.md)). The fourth one never started its agent: the
+  preparation of its machine was blocked, most likely by Maven Central asking to wait
+  ([jeka#780](https://github.com/jeka-dev/jeka/pull/780)).
+- **The agents look for answers in the documentation of JeKa.** To upgrade OkHttp, they read it several times to know how JeKa chooses
+  between the Android and the JVM artifacts of a library, and one unzipped the sources of the plugin. With Gradle, they know. What they
+  read stays in the context, and is paid again at each of the following turns. They also make more turns: 55 to 60, instead of 40.
 - One Gradle run was started again: Maven Central refused a download (HTTP 429) while its machine was prepared, before the agent.
 
 ## Success
