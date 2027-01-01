@@ -204,6 +204,27 @@ changes that its authors made in December 2026, in the same session ([prompts](s
 - The [check](../.github/workflows/android-check.yml), without any agent, verifies with both tools that the tests of the authors fail
   before each change, and pass after it.
 
+### Results on AntennaPod
+
+Campaign [2027-01-01-antennapod](results/2027-01-01-antennapod/report.md): median of 5 runs per tool, all successful.
+
+| | JeKa | Gradle |
+|---|---:|---:|
+| Cost | $4.23 (4.10 – 4.67) | **$3.41** (3.03 – 4.31) |
+| Tokens | 5.2 M | **3.3 M** |
+| Time, end to end | 16.6 min | 17.1 min |
+| of which build commands | 9.8 min | 11.0 min |
+| Builds | 21 | 12 |
+
+- **On this existing application, JeKa costs 24% more than Gradle**, for the same time. It was cheaper on the five applications created
+  from nothing.
+- **A bug of the Android plugin hit 4 JeKa runs out of 5.** When the agent built a copy of the project at the same time, as to compare with
+  and without its fix, a module went missing from the classpath, and the next builds kept failing until the agent found the cached file to
+  delete. Fixed since in [android-plugin#57](https://github.com/jeka-dev/android-plugin/pull/57): these runs don't have the fix.
+- **The bug doesn't explain everything**: the run which didn't meet it still cost $4.10. The agents also ran more builds with JeKa, read
+  twice as much build output, and read its documentation, which they hardly did with Gradle.
+- One Gradle run was started again: Maven Central refused a download (HTTP 429) while its machine was prepared, before the agent.
+
 ## Success
 
 After each step, the unit tests of the agent pass, and the [acceptance test](acceptance_android.py) passes: it installs the APK
