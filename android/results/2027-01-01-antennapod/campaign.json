@@ -1,0 +1,47 @@
+{
+  "started": "2027-01-01T09:06:06+00:00",
+  "manifest": {
+    "model": "claude-opus-5-6",
+    "effort": "medium",
+    "claude_code_version": "2.1.355",
+    "tools": {
+      "jeka": {
+        "label": "JeKa",
+        "version": "0.12.5",
+        "ref": "15dca93b10c0a3f10cbe2101d6fedaff9fd84d74",
+        "plugin_version": "0.12.5-0",
+        "plugin_ref": "4b7ae0f00ce95aaa679bb20b9209e5442de3e069"
+      },
+      "gradle": {
+        "label": "Gradle",
+        "version": "9.3.1"
+      }
+    },
+    "java_version": "21",
+    "limits": {
+      "minutes": 180,
+      "tokens": 20000000
+    },
+    "allowed_hosts": [
+      "api.anthropic.com",
+      "repo.maven.apache.org",
+      "repo1.maven.org",
+      "dl.google.com",
+      "maven.google.com",
+      "plugins.gradle.org",
+      "plugins-artifacts.gradle.org",
+      "services.gradle.org",
+      "downloads.gradle.org",
+      "api.foojay.io"
+    ],
+    "seed": 676,
+    "steps": {
+      "1-dates": "This directory holds the sources of AntennaPod, an Android podcast player. It is built with JeKa. Read `CLAUDE.md` first: it has the commands of the build. The build ran once on this machine: everything passed.\n\nUsers report podcasts whose episodes have no date, or a wrong one. Their feeds use the old time zones of RFC 822, as in `Thu, 17 Dec 2026 00:41:00 UT`. Dates ending with `UT` or `Z` must be read as UTC. The other single letters, the military zones (`A` to `Y`, without `J`), are also read as UTC: RFC 2822 says to treat them as `-0000`.\n\nFix it, and cover it with unit tests. The tests of the modules you change must pass, and the debug app must build.",
+      "2-okhttp": "Upgrade OkHttp from 4.12.0 to 5.4.0 in the whole application, with everything that comes from the same project. Only one version of OkHttp may end up in the app.\n\nAll the unit tests of the project must pass, and the debug app must build.",
+      "3-sleep-timer": "A bug of the sleep timer drains the battery. In its last seconds, the timer which counts the time (`ClockSleepTimer`) listens to the accelerometer, so that a shake resets it. When the timer is then reset, or extended with a longer time, it keeps listening to the sensor, during the whole new countdown. It must stop listening as soon as its remaining time is updated, and listen again only in the last seconds.\n\nFix it, and cover both cases, reset and extension, with unit tests. The tests of the modules you change must pass, and the debug app must build.",
+      "4-queue-order": "Users who let AntennaPod download the episodes of their queue automatically see them downloaded in a random order: when the limit of downloaded episodes is reached and a place becomes free, the newest episode is downloaded, instead of the next one of the queue.\n\nThe automatic download must take the new episodes of the inbox first, from the newest to the oldest, as now, then the episodes of the queue, in the order of the queue.\n\nFix it where the episodes are loaded from the database, and cover it with unit tests of the automatic download. The tests of the modules you change must pass, and the debug app must build.",
+      "5-episode-links": "Add links to an episode: a user shares an episode, and AntennaPod opens it on the phone of someone else.\n\n**The link** is `https://antennapod.org/deeplink/episode?url=<feed URL>`, followed by these parameters, each one only when its value is known: `title` (title of the podcast), `eGuid` (identifier of the episode), `eTitle` (title of the episode), `eDate` (publication date, in milliseconds), `eMedia` (URL of the media file), and `eTime` (position in seconds), only with a media URL, and when the position is shared. The values are encoded. In the URLs and in the identifier, `htt` and the dots are percent-encoded too, so that messaging applications don't see a URL in the URL.\n\n**Sharing**, in `ShareUtils`:\n- `static String getEpisodeDeepLink(FeedItem item, boolean withPosition)` returns the link.\n- `static String getSocialFeedItemShareText(FeedItem item, boolean withPosition, boolean abbreviate)` replaces the method of the same name: its context parameter goes away. The text is now the title of the podcast and of the episode, as before, an empty line, then the link. It has no more the web page of the episode, its media file, nor its position. When abbreviated, the link is cut at the same length as the URLs were. Remove the strings that are not used anymore.\n\n**Reading**, in `UrlChecker`:\n- `static boolean isEpisodeDeeplink(String url)` recognizes these links, and also `antennapod-subscribe://episode?...`, with the same parameters. `antennapod-subscribe://episodes.example.org/feed` isn't one.\n- `prepareUrl` returns the URL of the feed for such a link, and `isDeeplinkWithoutUrl` is true when it has no `url` parameter.\n- `static String extractDeeplink(String text)` returns the first `antennapod.org/deeplink/...` link of a shared text, or the text itself when it has none.\n\n**Opening**: the application opens these links, as it does for the subscription ones, and also finds them in a text shared with it. It loads the feed, then shows the episode; when it doesn't find it, it shows the feed. A package-private class `EpisodeMatcher`, in the package of `OnlineFeedViewActivity`, finds the episode: `static FeedItem findEpisode(List<FeedItem> items, String guid, String title, Long date)`. An episode with this identifier wins. Else, it is the one with the same title, compared as `FeedItemDuplicateGuesser` does, whose date is the closest, within one day. An unknown date, given or of the episode, counts as no difference, and the first episode wins a tie. It returns null when there is none.\n\nCover it with unit tests. All the unit tests of the project must pass, and the debug app must build."
+    },
+    "files": {}
+  }
+}
