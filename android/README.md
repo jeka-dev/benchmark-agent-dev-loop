@@ -6,7 +6,7 @@ What does it cost an AI agent, in tokens and in time, to create an Android appli
 **Status: to create an application and make it evolve, JeKa uses fewer tokens than Gradle, and takes less time. On a large existing
 application, it costs more** ([AntennaPod](#an-existing-application-antennapod)).
 
-Medians with `claude-opus-5-6`, medium effort: ten runs with JeKa, five with Gradle. All the runs succeeded.
+Medians with `claude-opus-5-6`, medium effort: ten runs with JeKa, five with Gradle, all successful in these campaigns.
 
 | Application | Tokens, JeKa / Gradle | Cost | Time |
 |---|---|---|---|
