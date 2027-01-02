@@ -1,0 +1,52 @@
+{
+  "started": "2027-01-01T22:34:10+00:00",
+  "manifest": {
+    "model": "claude-opus-5-6",
+    "effort": "medium",
+    "claude_code_version": "2.1.355",
+    "tools": {
+      "jeka": {
+        "label": "JeKa",
+        "version": "0.12.5",
+        "ref": "13ee9959d268e95d005919e7a594a75ba1c84985",
+        "plugin_version": "0.12.5-0",
+        "plugin_ref": "fad9b7e06f3ae3c1cb3ff01d32cbad1c9129a4fe",
+        "note": "The Android plugin of JeKa is `dev.jeka:android-plugin:0.12.5-0`. Start with `jeka -cp=dev.jeka:android-plugin:0.12.5-0 android: guide`."
+      },
+      "gradle": {
+        "label": "Gradle",
+        "version": "9.9.4",
+        "note": "The Android SDK is installed in `/opt/android-sdk`, with the emulator and a system image."
+      }
+    },
+    "java_version": "21",
+    "limits": {
+      "minutes": 90,
+      "tokens": 20000000
+    },
+    "allowed_hosts": [
+      "api.anthropic.com",
+      "repo.maven.apache.org",
+      "repo1.maven.org",
+      "dl.google.com",
+      "maven.google.com",
+      "plugins.gradle.org",
+      "plugins-artifacts.gradle.org",
+      "services.gradle.org",
+      "downloads.gradle.org",
+      "api.foojay.io",
+      "github.com",
+      "objects.githubusercontent.com",
+      "release-assets.githubusercontent.com",
+      "raw.githubusercontent.com"
+    ],
+    "seed": 676,
+    "steps": {
+      "1-create": "Create an Android application to learn with flashcards, in Kotlin, with a Jetpack Compose user interface. Build it with JeKa. Work in the current directory.\n\nThe application follows this contract:\n\n- Application id `com.example.flashcards`, minSdk 26, compiled against API level 36. It is empty at first start, and opens on the list of the cards.\n- Two text fields, whose content descriptions are `Question` and `Answer`, and a button showing `Add`. The button adds the card, then empties both fields. Both are kept without their leading and trailing spaces. The button does nothing when one of them is blank.\n- The list of the cards, in the order they were added. Each one shows its question, but not its answer, and has a button whose content description is `Delete ` followed by the question. It deletes the card.\n- The number of cards, as `0 cards`, `1 card` or `2 cards`.\n- The cards are still there when the application is stopped and started again.\n\nTests to provide, no more, no less:\n\n- unit tests of the rules, which run on the JVM without any device;\n- instrumented tests of the screen, in `src/androidTest`, which run on an Android emulator: one that adds a card and sees it in the list with the right number of cards, one that deletes a card. `/dev/kvm` is available to run the emulator.\n\nMake all of them pass. The license of the Android SDK is accepted. Put the debug APK in `dist/flashcards-debug.apk`.\n\nThe Android plugin of JeKa is `dev.jeka:android-plugin:0.12.5-0`. Start with `jeka -cp=dev.jeka:android-plugin:0.12.5-0 android: guide`.",
+      "2-review": "The cards can now be reviewed, on a second screen:\n\n- The list has a button showing `Review`. It does nothing when there is no card.\n- The review shows the question of the first card, its position, as `1 / 3`, and a button showing `Show answer`. Once pressed, the answer appears, and two buttons, `Known` and `Again`, replace this one. Both go to the next card, whose answer is hidden.\n- A card marked `Again` comes back after the others, once per time it is marked. The position goes on, and the total grows, as `4 / 4`.\n- When no card is left, the screen shows `Finished: 3 known, 1 again`, where the first number counts the cards known in the end, and the second one how many times `Again` was pressed. A button showing `Back to the list` returns to the list.\n- The back button of the phone returns to the list from the review.\n\nA user who updates the application keeps the cards added with the previous version.\n\nAdd unit tests of the rules, and two instrumented tests: a review where every card is known, and one where a card is marked `Again`. Make all tests pass, those on the emulator included, and put the debug APK in `dist/flashcards-debug.apk` again.",
+      "3-import": "Cards can now be imported from another application:\n\n- The application is among those proposed when another one shares a plain text. Each line of the text holding a `;` is a card: the question is before the first `;`, the answer after it. Both are kept without their leading and trailing spaces.\n- The cards are added at the end of the list, in the order of the text, without any other action of the user, and the list shows how many, as `2 cards imported`, or `1 card imported`, or `0 cards imported`.\n- A line without `;`, or whose question or answer is blank, is ignored. So is a line whose question is already in the list, whatever the case, or earlier in the text.\n\nThe cards added with the previous version are kept.\n\nAdd unit tests of the rules, and one instrumented test for a shared text. Make all tests pass, those on the emulator included, and put the debug APK in `dist/flashcards-debug.apk` again.",
+      "4-reports": "Our users report three things:\n\n- \"When I turn my phone during a review, it starts again from the first card.\"\n- \"When the application is already open, sharing a text to it imports nothing.\"\n- \"I turned my phone after an import, and the cards I had just deleted came back.\"\n\nFind the causes of those that exist, and fix them. Each one must have a test which would fail if the problem came back: an instrumented test for each report. What already works stays as it is.\n\nMake all tests pass, those on the emulator included, and put the debug APK in `dist/flashcards-debug.apk` again."
+    },
+    "files": {}
+  }
+}

@@ -1,0 +1,246 @@
+diff --git a/app/jeka.project.deps b/app/jeka.project.deps
+index 709b371..7130454 100644
+--- a/app/jeka.project.deps
++++ b/app/jeka.project.deps
+@@ -54,8 +54,8 @@ org.apache.commons:commons-lang3:3.22.0
+ commons-io:commons-io:2.5
+ org.jsoup:jsoup:1.15.1
+ com.github.bumptech.glide:glide:4.16.0
+-com.squareup.okhttp3:okhttp:4.12.0
+-com.squareup.okhttp3:okhttp-urlconnection:4.12.0
++com.squareup.okhttp3:okhttp:5.4.0
++com.squareup.okhttp3:okhttp-urlconnection:5.4.0
+ org.greenrobot:eventbus:3.3.1
+ io.reactivex.rxjava3:rxandroid:3.0.2
+ io.reactivex.rxjava3:rxjava:3.1.12
+diff --git a/net/common/jeka.project.deps b/net/common/jeka.project.deps
+index 3c31396..2096a8f 100644
+--- a/net/common/jeka.project.deps
++++ b/net/common/jeka.project.deps
+@@ -2,8 +2,8 @@
+ ../../model
+ ../../net/ssl
+ ../../storage/preferences
+-com.squareup.okhttp3:okhttp:4.12.0
+-com.squareup.okhttp3:okhttp-urlconnection:4.12.0
++com.squareup.okhttp3:okhttp:5.4.0
++com.squareup.okhttp3:okhttp-urlconnection:5.4.0
+ 
+ [test]
+ # Runs the JUnit 4 tests on the JUnit Platform of JeKa
+diff --git a/net/common/src/main/java/de/danoeh/antennapod/net/common/RedirectChecker.java b/net/common/src/main/java/de/danoeh/antennapod/net/common/RedirectChecker.java
+index 50f59b9..be8a3d5 100644
+--- a/net/common/src/main/java/de/danoeh/antennapod/net/common/RedirectChecker.java
++++ b/net/common/src/main/java/de/danoeh/antennapod/net/common/RedirectChecker.java
+@@ -6,7 +6,6 @@ import androidx.annotation.NonNull;
+ import androidx.annotation.Nullable;
+ import okhttp3.Request;
+ import okhttp3.Response;
+-import okhttp3.internal.http.StatusLine;
+ 
+ import java.io.IOException;
+ import java.net.HttpURLConnection;
+@@ -15,6 +14,7 @@ import java.util.Collections;
+ 
+ public abstract class RedirectChecker {
+     private static final String TAG = "RedirectChecker";
++    private static final int HTTP_PERM_REDIRECT = 308; // Not in HttpURLConnection
+ 
+     @Nullable
+     public static String getNewUrlIfPermanentRedirect(Response response) {
+@@ -31,7 +31,7 @@ public abstract class RedirectChecker {
+         int firstCode = responses.get(0).code();
+         String firstUrl = responses.get(0).request().url().toString();
+         String secondUrl = responses.get(1).request().url().toString();
+-        if (firstCode == HttpURLConnection.HTTP_MOVED_PERM || firstCode == StatusLine.HTTP_PERM_REDIRECT) {
++        if (firstCode == HttpURLConnection.HTTP_MOVED_PERM || firstCode == HTTP_PERM_REDIRECT) {
+             Log.d(TAG, "Detected permanent redirect from " + firstUrl + " to " + secondUrl);
+             return secondUrl;
+         } else if (secondUrl.equals(firstUrl.replace("http://", "https://"))) {
+diff --git a/net/discovery/jeka.project.deps b/net/discovery/jeka.project.deps
+index e6062f3..269bb58 100644
+--- a/net/discovery/jeka.project.deps
++++ b/net/discovery/jeka.project.deps
+@@ -5,5 +5,5 @@
+ ../../ui/i18n
+ io.reactivex.rxjava3:rxandroid:3.0.2
+ io.reactivex.rxjava3:rxjava:3.1.12
+-com.squareup.okhttp3:okhttp:4.12.0
++com.squareup.okhttp3:okhttp:5.4.0
+ 
+diff --git a/net/download/service/jeka.project.deps b/net/download/service/jeka.project.deps
+index e50ed1c..519f723 100644
+--- a/net/download/service/jeka.project.deps
++++ b/net/download/service/jeka.project.deps
+@@ -16,8 +16,8 @@ androidx.core:core:1.18.0
+ androidx.documentfile:documentfile:1.1.0
+ androidx.work:work-runtime:2.11.2
+ com.google.android.material:material:1.14.0
+-com.squareup.okhttp3:okhttp:4.12.0
+-com.squareup.okhttp3:okhttp-urlconnection:4.12.0
++com.squareup.okhttp3:okhttp:5.4.0
++com.squareup.okhttp3:okhttp-urlconnection:5.4.0
+ commons-io:commons-io:2.5
+ org.apache.commons:commons-lang3:3.22.0
+ org.greenrobot:eventbus:3.3.1
+diff --git a/net/ssl/jeka.project.deps b/net/ssl/jeka.project.deps
+index 4edfe2a..95106a8 100644
+--- a/net/ssl/jeka.project.deps
++++ b/net/ssl/jeka.project.deps
+@@ -1,5 +1,5 @@
+ [compile]
+ androidx.appcompat:appcompat:1.8.0
+-com.squareup.okhttp3:okhttp:4.12.0
++com.squareup.okhttp3:okhttp:5.4.0
+ org.conscrypt:conscrypt-android:2.9.0
+ 
+diff --git a/net/sync/gpoddernet/jeka.project.deps b/net/sync/gpoddernet/jeka.project.deps
+index 36306c3..f18d903 100644
+--- a/net/sync/gpoddernet/jeka.project.deps
++++ b/net/sync/gpoddernet/jeka.project.deps
+@@ -1,7 +1,7 @@
+ [compile]
+ ../../../net/sync/service-interface
+ androidx.appcompat:appcompat:1.8.0
+-com.squareup.okhttp3:okhttp:4.12.0
++com.squareup.okhttp3:okhttp:5.4.0
+ org.apache.commons:commons-lang3:3.22.0
+ commons-io:commons-io:2.5
+ io.reactivex.rxjava3:rxandroid:3.0.2
+diff --git a/net/sync/service/jeka.project.deps b/net/sync/service/jeka.project.deps
+index 9813346..e620262 100644
+--- a/net/sync/service/jeka.project.deps
++++ b/net/sync/service/jeka.project.deps
+@@ -13,7 +13,7 @@ androidx.core:core:1.18.0
+ androidx.work:work-runtime:2.11.2
+ org.greenrobot:eventbus:3.3.1
+ org.apache.commons:commons-lang3:3.22.0
+-com.squareup.okhttp3:okhttp:4.12.0
++com.squareup.okhttp3:okhttp:5.4.0
+ io.reactivex.rxjava3:rxandroid:3.0.2
+ io.reactivex.rxjava3:rxjava:3.1.12
+ com.google.guava:guava:31.0.1-android
+diff --git a/parser/feed/src/main/java/de/danoeh/antennapod/parser/feed/util/DateUtils.java b/parser/feed/src/main/java/de/danoeh/antennapod/parser/feed/util/DateUtils.java
+index 331741b..3b1b0ff 100644
+--- a/parser/feed/src/main/java/de/danoeh/antennapod/parser/feed/util/DateUtils.java
++++ b/parser/feed/src/main/java/de/danoeh/antennapod/parser/feed/util/DateUtils.java
+@@ -28,12 +28,15 @@ public abstract class DateUtils {
+         if (input == null) {
+             throw new IllegalArgumentException("Date must not be null");
+         }
++        // SimpleDateFormat does not know "UT", "Z" and the military time zones of RFC 822.
++        // RFC 2822 says to treat the military ones as "-0000". "J" is not a time zone.
++        String date = input.replaceAll("(?<=\\d)\\s*(UT|[A-IK-Z])\\s*$", " +0000");
+         try {
+-            return RFC822_DATE_FORMAT.get().parse(input);
++            return RFC822_DATE_FORMAT.get().parse(date);
+         } catch (ParseException ignored) {
+             // Feed not following the specification? Now start all our expensive workarounds.
+         }
+-        String date = input.trim().replace('/', '-').replaceAll("( ){2,}+", " ");
++        date = date.trim().replace('/', '-').replaceAll("( ){2,}+", " ");
+ 
+         // remove colon from timezone to avoid differences between Android and Java SimpleDateFormat
+         date = date.replaceAll("([+-]\\d\\d):(\\d\\d)$", "$1$2");
+diff --git a/parser/feed/src/test/java/de/danoeh/antennapod/parser/feed/element/util/DateUtilsTest.java b/parser/feed/src/test/java/de/danoeh/antennapod/parser/feed/element/util/DateUtilsTest.java
+index 874a47c..519d2d1 100644
+--- a/parser/feed/src/test/java/de/danoeh/antennapod/parser/feed/element/util/DateUtilsTest.java
++++ b/parser/feed/src/test/java/de/danoeh/antennapod/parser/feed/element/util/DateUtilsTest.java
+@@ -9,6 +9,7 @@ import java.util.GregorianCalendar;
+ import java.util.TimeZone;
+ 
+ import static org.junit.Assert.assertEquals;
++import static org.junit.Assert.assertNull;
+ 
+ /**
+  * Unit test for {@link DateUtils}.
+@@ -181,4 +182,37 @@ public class DateUtilsTest {
+         final Date actual = DateUtils.parse("Sun 01 Mar 2015 01:00:00 GMT-0400 (EDT)");
+         assertEquals(expected, actual);
+     }
++
++    @Test
++    public void testParseDateWithUniversalTime() {
++        final GregorianCalendar exp = new GregorianCalendar(2026, Calendar.DECEMBER, 17, 0, 41, 0);
++        exp.setTimeZone(TimeZone.getTimeZone("UTC"));
++        final Date expected = new Date(exp.getTimeInMillis());
++        assertEquals(expected, DateUtils.parse("Thu, 17 Dec 2026 00:41:00 UT"));
++        assertEquals(expected, DateUtils.parse("Thu, 17 Dec 2026 00:41:00 Z"));
++        assertEquals(expected, DateUtils.parse("Thu, 17 Dec 2026 00:41:00Z"));
++        assertEquals(expected, DateUtils.parse(" Thu, 17 Dec 2026 00:41:00 UT "));
++        assertEquals(expected, DateUtils.parse("Thu, 17 Dec 2026 00:41 UT"));
++        assertEquals(expected, DateUtils.parse("Thursday, 17 December 2026 00:41:00 UT"));
++        assertEquals(expected, DateUtils.parse("17 Dec 2026 00:41:00 UT"));
++        assertEquals(expected, DateUtils.parse("17 Dec 26 00:41 Z"));
++        assertEquals(expected, DateUtils.parse("2026-12-17T00:41:00Z"));
++        assertEquals(expected, DateUtils.parse("2026-12-17T00:41:00.000000Z"));
++    }
++
++    @Test
++    public void testParseDateWithMilitaryTimezone() {
++        final GregorianCalendar exp = new GregorianCalendar(2026, Calendar.DECEMBER, 17, 0, 41, 0);
++        exp.setTimeZone(TimeZone.getTimeZone("UTC"));
++        final Date expected = new Date(exp.getTimeInMillis());
++        for (char zone : "ABCDEFGHIKLMNOPQRSTUVWXY".toCharArray()) {
++            assertEquals("Zone " + zone, expected, DateUtils.parse("Thu, 17 Dec 2026 00:41:00 " + zone));
++            assertEquals("Zone " + zone, expected, DateUtils.parse("17 Dec 26 00:41 " + zone));
++        }
++    }
++
++    @Test
++    public void testParseDateWithInvalidMilitaryTimezone() {
++        assertNull(DateUtils.parse("Thu, 17 Dec 2026 00:41:00 J"));
++    }
+ }
+diff --git a/ui/chapters/jeka.project.deps b/ui/chapters/jeka.project.deps
+index 4bb99bd..828119a 100644
+--- a/ui/chapters/jeka.project.deps
++++ b/ui/chapters/jeka.project.deps
+@@ -7,7 +7,7 @@
+ ../../storage/database
+ commons-io:commons-io:2.5
+ org.apache.commons:commons-lang3:3.22.0
+-com.squareup.okhttp3:okhttp:4.12.0
++com.squareup.okhttp3:okhttp:5.4.0
+ 
+ [test]
+ # Runs the JUnit 4 tests on the JUnit Platform of JeKa
+diff --git a/ui/glide/jeka.project.deps b/ui/glide/jeka.project.deps
+index 2233aad..0d24f22 100644
+--- a/ui/glide/jeka.project.deps
++++ b/ui/glide/jeka.project.deps
+@@ -4,7 +4,7 @@
+ androidx.palette:palette:1.0.0
+ com.github.bumptech.glide:glide:4.16.0
+ com.github.bumptech.glide:okhttp3-integration:4.16.0
+-com.squareup.okhttp3:okhttp:4.12.0
++com.squareup.okhttp3:okhttp:5.4.0
+ commons-io:commons-io:2.5
+ 
+ [processor]
+diff --git a/ui/preferences/jeka.project.deps b/ui/preferences/jeka.project.deps
+index 7cbe268..c9ca300 100644
+--- a/ui/preferences/jeka.project.deps
++++ b/ui/preferences/jeka.project.deps
+@@ -19,8 +19,8 @@ androidx.work:work-runtime:2.11.2
+ io.reactivex.rxjava3:rxandroid:3.0.2
+ io.reactivex.rxjava3:rxjava:3.1.12
+ com.github.bumptech.glide:glide:4.16.0
+-com.squareup.okhttp3:okhttp:4.12.0
+-com.squareup.okhttp3:okhttp-urlconnection:4.12.0
++com.squareup.okhttp3:okhttp:5.4.0
++com.squareup.okhttp3:okhttp-urlconnection:5.4.0
+ org.greenrobot:eventbus:3.3.1
+ com.bytehamster:lib.preferencesearch:2.7.3
+ 
+diff --git a/ui/transcript/jeka.project.deps b/ui/transcript/jeka.project.deps
+index a2f5fed..bc75384 100644
+--- a/ui/transcript/jeka.project.deps
++++ b/ui/transcript/jeka.project.deps
+@@ -5,5 +5,5 @@
+ ../../parser/transcript
+ commons-io:commons-io:2.5
+ org.apache.commons:commons-lang3:3.22.0
+-com.squareup.okhttp3:okhttp:4.12.0
++com.squareup.okhttp3:okhttp:5.4.0
+ 

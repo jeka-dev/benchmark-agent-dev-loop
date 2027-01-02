@@ -1,0 +1,564 @@
+diff --git a/app/jeka.project.deps b/app/jeka.project.deps
+index 709b371..7130454 100644
+--- a/app/jeka.project.deps
++++ b/app/jeka.project.deps
+@@ -54,8 +54,8 @@ org.apache.commons:commons-lang3:3.22.0
+ commons-io:commons-io:2.5
+ org.jsoup:jsoup:1.15.1
+ com.github.bumptech.glide:glide:4.16.0
+-com.squareup.okhttp3:okhttp:4.12.0
+-com.squareup.okhttp3:okhttp-urlconnection:4.12.0
++com.squareup.okhttp3:okhttp:5.4.0
++com.squareup.okhttp3:okhttp-urlconnection:5.4.0
+ org.greenrobot:eventbus:3.3.1
+ io.reactivex.rxjava3:rxandroid:3.0.2
+ io.reactivex.rxjava3:rxjava:3.1.12
+diff --git a/net/common/jeka.project.deps b/net/common/jeka.project.deps
+index 3c31396..2096a8f 100644
+--- a/net/common/jeka.project.deps
++++ b/net/common/jeka.project.deps
+@@ -2,8 +2,8 @@
+ ../../model
+ ../../net/ssl
+ ../../storage/preferences
+-com.squareup.okhttp3:okhttp:4.12.0
+-com.squareup.okhttp3:okhttp-urlconnection:4.12.0
++com.squareup.okhttp3:okhttp:5.4.0
++com.squareup.okhttp3:okhttp-urlconnection:5.4.0
+ 
+ [test]
+ # Runs the JUnit 4 tests on the JUnit Platform of JeKa
+diff --git a/net/common/src/main/java/de/danoeh/antennapod/net/common/RedirectChecker.java b/net/common/src/main/java/de/danoeh/antennapod/net/common/RedirectChecker.java
+index 50f59b9..495b318 100644
+--- a/net/common/src/main/java/de/danoeh/antennapod/net/common/RedirectChecker.java
++++ b/net/common/src/main/java/de/danoeh/antennapod/net/common/RedirectChecker.java
+@@ -6,7 +6,6 @@ import androidx.annotation.NonNull;
+ import androidx.annotation.Nullable;
+ import okhttp3.Request;
+ import okhttp3.Response;
+-import okhttp3.internal.http.StatusLine;
+ 
+ import java.io.IOException;
+ import java.net.HttpURLConnection;
+@@ -15,6 +14,7 @@ import java.util.Collections;
+ 
+ public abstract class RedirectChecker {
+     private static final String TAG = "RedirectChecker";
++    private static final int HTTP_PERM_REDIRECT = 308;
+ 
+     @Nullable
+     public static String getNewUrlIfPermanentRedirect(Response response) {
+@@ -31,7 +31,7 @@ public abstract class RedirectChecker {
+         int firstCode = responses.get(0).code();
+         String firstUrl = responses.get(0).request().url().toString();
+         String secondUrl = responses.get(1).request().url().toString();
+-        if (firstCode == HttpURLConnection.HTTP_MOVED_PERM || firstCode == StatusLine.HTTP_PERM_REDIRECT) {
++        if (firstCode == HttpURLConnection.HTTP_MOVED_PERM || firstCode == HTTP_PERM_REDIRECT) {
+             Log.d(TAG, "Detected permanent redirect from " + firstUrl + " to " + secondUrl);
+             return secondUrl;
+         } else if (secondUrl.equals(firstUrl.replace("http://", "https://"))) {
+diff --git a/net/discovery/jeka.project.deps b/net/discovery/jeka.project.deps
+index e6062f3..269bb58 100644
+--- a/net/discovery/jeka.project.deps
++++ b/net/discovery/jeka.project.deps
+@@ -5,5 +5,5 @@
+ ../../ui/i18n
+ io.reactivex.rxjava3:rxandroid:3.0.2
+ io.reactivex.rxjava3:rxjava:3.1.12
+-com.squareup.okhttp3:okhttp:4.12.0
++com.squareup.okhttp3:okhttp:5.4.0
+ 
+diff --git a/net/download/service/jeka.project.deps b/net/download/service/jeka.project.deps
+index e50ed1c..519f723 100644
+--- a/net/download/service/jeka.project.deps
++++ b/net/download/service/jeka.project.deps
+@@ -16,8 +16,8 @@ androidx.core:core:1.18.0
+ androidx.documentfile:documentfile:1.1.0
+ androidx.work:work-runtime:2.11.2
+ com.google.android.material:material:1.14.0
+-com.squareup.okhttp3:okhttp:4.12.0
+-com.squareup.okhttp3:okhttp-urlconnection:4.12.0
++com.squareup.okhttp3:okhttp:5.4.0
++com.squareup.okhttp3:okhttp-urlconnection:5.4.0
+ commons-io:commons-io:2.5
+ org.apache.commons:commons-lang3:3.22.0
+ org.greenrobot:eventbus:3.3.1
+diff --git a/net/download/service/src/test/java/de/danoeh/antennapod/net/download/service/episode/autodownload/AutomaticDownloadAlgorithmTest.java b/net/download/service/src/test/java/de/danoeh/antennapod/net/download/service/episode/autodownload/AutomaticDownloadAlgorithmTest.java
+new file mode 100644
+index 0000000..ee33bf0
+--- /dev/null
++++ b/net/download/service/src/test/java/de/danoeh/antennapod/net/download/service/episode/autodownload/AutomaticDownloadAlgorithmTest.java
+@@ -0,0 +1,143 @@
++package de.danoeh.antennapod.net.download.service.episode.autodownload;
++
++import android.content.Context;
++import android.content.Intent;
++import android.os.BatteryManager;
++import androidx.preference.PreferenceManager;
++import androidx.test.platform.app.InstrumentationRegistry;
++
++import java.util.ArrayList;
++import java.util.Arrays;
++import java.util.List;
++
++import de.danoeh.antennapod.model.feed.Feed;
++import de.danoeh.antennapod.model.feed.FeedItem;
++import de.danoeh.antennapod.model.feed.FeedPreferences;
++import de.danoeh.antennapod.model.feed.VolumeAdaptionSetting;
++import de.danoeh.antennapod.net.common.NetworkUtils;
++import de.danoeh.antennapod.net.download.serviceinterface.DownloadServiceInterface;
++import de.danoeh.antennapod.net.download.serviceinterface.DownloadServiceInterfaceStub;
++import de.danoeh.antennapod.storage.database.PodDBAdapter;
++import de.danoeh.antennapod.storage.preferences.UserPreferences;
++
++import org.junit.After;
++import org.junit.Before;
++import org.junit.Test;
++import org.junit.runner.RunWith;
++import org.robolectric.RobolectricTestRunner;
++
++import static org.junit.Assert.assertEquals;
++
++/**
++ * Tests which episodes {@link AutomaticDownloadAlgorithm} downloads, and in which order.
++ */
++@RunWith(RobolectricTestRunner.class)
++public class AutomaticDownloadAlgorithmTest {
++    private Context context;
++    private final List<Long> downloads = new ArrayList<>();
++    /** The episodes of a feed with automatic download, from the oldest to the newest. */
++    private List<FeedItem> episodes;
++    /** The episodes of a feed without automatic download, from the oldest to the newest. */
++    private List<FeedItem> otherEpisodes;
++
++    @Before
++    @SuppressWarnings("deprecation")
++    public void setUp() {
++        context = InstrumentationRegistry.getInstrumentation().getTargetContext();
++        UserPreferences.init(context);
++        NetworkUtils.init(context);
++        UserPreferences.setAllowMobileAutoDownload(true);
++        UserPreferences.setEpisodeCleanupValue(UserPreferences.EPISODE_CLEANUP_NULL);
++        PreferenceManager.getDefaultSharedPreferences(context).edit()
++                .putBoolean(UserPreferences.PREF_AUTODL_QUEUE, true)
++                .commit();
++        setEpisodeCacheSize(UserPreferences.EPISODE_CACHE_SIZE_UNLIMITED);
++        context.sendStickyBroadcast(new Intent(Intent.ACTION_BATTERY_CHANGED)
++                .putExtra(BatteryManager.EXTRA_STATUS, BatteryManager.BATTERY_STATUS_FULL));
++        DownloadServiceInterface.setImpl(new DownloadServiceInterfaceStub() {
++            @Override
++            public void download(Context context, FeedItem item) {
++                downloads.add(item.getId());
++            }
++        });
++
++        PodDBAdapter.init(context);
++        PodDBAdapter.deleteDatabase();
++        List<Feed> feeds = DbTestUtils.saveFeedlist(2, 5, true);
++        setAutoDownload(feeds.get(0), FeedPreferences.AutoDownloadSetting.ENABLED);
++        setAutoDownload(feeds.get(1), FeedPreferences.AutoDownloadSetting.DISABLED);
++        episodes = feeds.get(0).getItems();
++        otherEpisodes = feeds.get(1).getItems();
++    }
++
++    @After
++    public void tearDown() {
++        DownloadServiceInterface.setImpl(null);
++        PodDBAdapter.tearDownTests();
++    }
++
++    @Test
++    public void downloadsInboxFromNewestToOldestThenQueueInOrder() {
++        episodes.get(0).setNew();
++        episodes.get(2).setNew();
++        save(Arrays.asList(otherEpisodes.get(1), episodes.get(4), otherEpisodes.get(3), episodes.get(1)));
++
++        assertDownloads(episodes.get(2), episodes.get(0),
++                otherEpisodes.get(1), episodes.get(4), otherEpisodes.get(3), episodes.get(1));
++    }
++
++    @Test
++    public void downloadsNextEpisodeOfQueueWhenOnePlaceIsFree() {
++        setEpisodeCacheSize(2);
++        episodes.get(3).getMedia().setDownloaded(true, System.currentTimeMillis());
++        save(Arrays.asList(episodes.get(3), episodes.get(1), episodes.get(4), episodes.get(0)));
++
++        assertDownloads(episodes.get(1));
++    }
++
++    @Test
++    public void downloadsInboxBeforeQueueWhenOnePlaceIsFree() {
++        setEpisodeCacheSize(1);
++        episodes.get(0).setNew();
++        save(Arrays.asList(episodes.get(1), episodes.get(4)));
++
++        assertDownloads(episodes.get(0));
++    }
++
++    @Test
++    public void newEpisodeDownloadedOnlyBecauseOfQueueKeepsItsPlaceInQueue() {
++        episodes.get(0).setNew();
++        otherEpisodes.get(4).setNew();
++        save(Arrays.asList(episodes.get(1), otherEpisodes.get(4), episodes.get(0)));
++
++        assertDownloads(episodes.get(0), episodes.get(1), otherEpisodes.get(4));
++    }
++
++    private void assertDownloads(FeedItem... expected) {
++        new AutomaticDownloadAlgorithm().autoDownloadUndownloadedItems(context).run();
++        List<Long> expectedIds = new ArrayList<>();
++        for (FeedItem item : expected) {
++            expectedIds.add(item.getId());
++        }
++        assertEquals(expectedIds, downloads);
++    }
++
++    private void save(List<FeedItem> queue) {
++        PodDBAdapter adapter = PodDBAdapter.getInstance();
++        adapter.open();
++        adapter.setCompleteFeed(episodes.get(0).getFeed(), otherEpisodes.get(0).getFeed());
++        adapter.setQueue(queue);
++        adapter.close();
++    }
++
++    private void setEpisodeCacheSize(int size) {
++        PreferenceManager.getDefaultSharedPreferences(context).edit()
++                .putString(UserPreferences.PREF_EPISODE_CACHE_SIZE, Integer.toString(size))
++                .commit();
++    }
++
++    private static void setAutoDownload(Feed feed, FeedPreferences.AutoDownloadSetting setting) {
++        feed.setPreferences(new FeedPreferences(feed.getId(), setting, FeedPreferences.AutoDeleteAction.GLOBAL,
++                VolumeAdaptionSetting.OFF, FeedPreferences.NewEpisodesAction.GLOBAL, null, null));
++    }
++}
+diff --git a/net/ssl/jeka.project.deps b/net/ssl/jeka.project.deps
+index 4edfe2a..95106a8 100644
+--- a/net/ssl/jeka.project.deps
++++ b/net/ssl/jeka.project.deps
+@@ -1,5 +1,5 @@
+ [compile]
+ androidx.appcompat:appcompat:1.8.0
+-com.squareup.okhttp3:okhttp:4.12.0
++com.squareup.okhttp3:okhttp:5.4.0
+ org.conscrypt:conscrypt-android:2.9.0
+ 
+diff --git a/net/sync/gpoddernet/jeka.project.deps b/net/sync/gpoddernet/jeka.project.deps
+index 36306c3..f18d903 100644
+--- a/net/sync/gpoddernet/jeka.project.deps
++++ b/net/sync/gpoddernet/jeka.project.deps
+@@ -1,7 +1,7 @@
+ [compile]
+ ../../../net/sync/service-interface
+ androidx.appcompat:appcompat:1.8.0
+-com.squareup.okhttp3:okhttp:4.12.0
++com.squareup.okhttp3:okhttp:5.4.0
+ org.apache.commons:commons-lang3:3.22.0
+ commons-io:commons-io:2.5
+ io.reactivex.rxjava3:rxandroid:3.0.2
+diff --git a/net/sync/service/jeka.project.deps b/net/sync/service/jeka.project.deps
+index 9813346..e620262 100644
+--- a/net/sync/service/jeka.project.deps
++++ b/net/sync/service/jeka.project.deps
+@@ -13,7 +13,7 @@ androidx.core:core:1.18.0
+ androidx.work:work-runtime:2.11.2
+ org.greenrobot:eventbus:3.3.1
+ org.apache.commons:commons-lang3:3.22.0
+-com.squareup.okhttp3:okhttp:4.12.0
++com.squareup.okhttp3:okhttp:5.4.0
+ io.reactivex.rxjava3:rxandroid:3.0.2
+ io.reactivex.rxjava3:rxjava:3.1.12
+ com.google.guava:guava:31.0.1-android
+diff --git a/parser/feed/src/main/java/de/danoeh/antennapod/parser/feed/util/DateUtils.java b/parser/feed/src/main/java/de/danoeh/antennapod/parser/feed/util/DateUtils.java
+index 331741b..af34c44 100644
+--- a/parser/feed/src/main/java/de/danoeh/antennapod/parser/feed/util/DateUtils.java
++++ b/parser/feed/src/main/java/de/danoeh/antennapod/parser/feed/util/DateUtils.java
+@@ -9,12 +9,16 @@ import java.text.SimpleDateFormat;
+ import java.util.Date;
+ import java.util.Locale;
+ import java.util.TimeZone;
++import java.util.regex.Pattern;
+ 
+ /**
+  * Parses several date formats.
+  */
+ public abstract class DateUtils {
+     private static final TimeZone TIME_ZONE_GMT = TimeZone.getTimeZone("GMT");
++    // "UT" and the military zones of RFC 822. RFC 2822 says to treat the latter as "-0000". "J" is not a zone.
++    private static final Pattern OBSOLETE_UTC_ZONE =
++            Pattern.compile("(?<=\\d)\\s*(UT|[A-IK-Z])\\s*$", Pattern.CASE_INSENSITIVE);
+     private static final ThreadLocal<SimpleDateFormat> RFC822_DATE_FORMAT = new ThreadLocal<>() {
+         @Override
+         protected SimpleDateFormat initialValue() {
+@@ -28,12 +32,13 @@ public abstract class DateUtils {
+         if (input == null) {
+             throw new IllegalArgumentException("Date must not be null");
+         }
++        String date = OBSOLETE_UTC_ZONE.matcher(input).replaceFirst(" +0000");
+         try {
+-            return RFC822_DATE_FORMAT.get().parse(input);
++            return RFC822_DATE_FORMAT.get().parse(date);
+         } catch (ParseException ignored) {
+             // Feed not following the specification? Now start all our expensive workarounds.
+         }
+-        String date = input.trim().replace('/', '-').replaceAll("( ){2,}+", " ");
++        date = date.trim().replace('/', '-').replaceAll("( ){2,}+", " ");
+ 
+         // remove colon from timezone to avoid differences between Android and Java SimpleDateFormat
+         date = date.replaceAll("([+-]\\d\\d):(\\d\\d)$", "$1$2");
+diff --git a/parser/feed/src/test/java/de/danoeh/antennapod/parser/feed/element/util/DateUtilsTest.java b/parser/feed/src/test/java/de/danoeh/antennapod/parser/feed/element/util/DateUtilsTest.java
+index 874a47c..0d6bdfe 100644
+--- a/parser/feed/src/test/java/de/danoeh/antennapod/parser/feed/element/util/DateUtilsTest.java
++++ b/parser/feed/src/test/java/de/danoeh/antennapod/parser/feed/element/util/DateUtilsTest.java
+@@ -9,6 +9,7 @@ import java.util.GregorianCalendar;
+ import java.util.TimeZone;
+ 
+ import static org.junit.Assert.assertEquals;
++import static org.junit.Assert.assertNull;
+ 
+ /**
+  * Unit test for {@link DateUtils}.
+@@ -181,4 +182,46 @@ public class DateUtilsTest {
+         final Date actual = DateUtils.parse("Sun 01 Mar 2015 01:00:00 GMT-0400 (EDT)");
+         assertEquals(expected, actual);
+     }
++
++    @Test
++    public void testParseDateWithUniversalTimezone() {
++        final Date expected = utcDate(2026, Calendar.DECEMBER, 17, 0, 41, 0);
++        assertEquals(expected, DateUtils.parse("Thu, 17 Dec 2026 00:41:00 UT"));
++        assertEquals(expected, DateUtils.parse("Thu, 17 Dec 2026 00:41 UT"));
++        assertEquals(expected, DateUtils.parse("17 Dec 2026 00:41:00 UT"));
++        assertEquals(expected, DateUtils.parse("17 Dec 26 00:41:00 UT"));
++        assertEquals(expected, DateUtils.parse("Thursday, 17 December 2026 00:41:00 UT"));
++        assertEquals(expected, DateUtils.parse(" Thu,  17 Dec 2026 00:41:00  UT\n"));
++        assertEquals(expected, DateUtils.parse("Thu, 17 Dec 2026 00:41:00 UTC"));
++    }
++
++    @Test
++    public void testParseDateWithMilitaryTimezones() {
++        final Date expected = utcDate(2026, Calendar.DECEMBER, 17, 0, 41, 0);
++        for (char zone : "ABCDEFGHIKLMNOPQRSTUVWXYZ".toCharArray()) {
++            assertEquals("Zone " + zone, expected, DateUtils.parse("Thu, 17 Dec 2026 00:41:00 " + zone));
++            assertEquals("Zone " + zone, expected, DateUtils.parse("Thu, 17 Dec 2026 00:41 " + zone));
++            assertEquals("Zone " + zone, expected, DateUtils.parse("17 Dec 26 00:41:00 " + zone));
++        }
++    }
++
++    @Test
++    public void testParseDateWithUnassignedMilitaryTimezone() {
++        assertNull(DateUtils.parse("Thu, 17 Dec 2026 00:41:00 J"));
++    }
++
++    @Test
++    public void testParseIsoDateWithZuluTimezone() {
++        final Date expected = utcDate(2026, Calendar.DECEMBER, 17, 0, 41, 0);
++        assertEquals(expected, DateUtils.parse("2026-12-17T00:41:00Z"));
++        assertEquals(new Date(expected.getTime() + 500), DateUtils.parse("2026-12-17T00:41:00.5Z"));
++        assertEquals(new Date(expected.getTime() + 963), DateUtils.parse("2026-12-17T00:41:00.963870Z"));
++        assertEquals(utcDate(2026, Calendar.DECEMBER, 17, 0, 0, 0), DateUtils.parse("2026-12-17Z"));
++    }
++
++    private static Date utcDate(int year, int month, int day, int hour, int minute, int second) {
++        final GregorianCalendar calendar = new GregorianCalendar(year, month, day, hour, minute, second);
++        calendar.setTimeZone(TimeZone.getTimeZone("UTC"));
++        return calendar.getTime();
++    }
+ }
+diff --git a/playback/service/src/main/java/de/danoeh/antennapod/playback/service/internal/ClockSleepTimer.java b/playback/service/src/main/java/de/danoeh/antennapod/playback/service/internal/ClockSleepTimer.java
+index 8eb87f3..20df09e 100644
+--- a/playback/service/src/main/java/de/danoeh/antennapod/playback/service/internal/ClockSleepTimer.java
++++ b/playback/service/src/main/java/de/danoeh/antennapod/playback/service/internal/ClockSleepTimer.java
+@@ -117,11 +117,15 @@ public class ClockSleepTimer implements SleepTimer {
+         timeLeft = 0;
+         EventBus.getDefault().unregister(this);
+ 
++        stopListeningForShakes();
++        EventBus.getDefault().postSticky(SleepTimerUpdatedEvent.cancelled());
++    }
++
++    private void stopListeningForShakes() {
+         if (shakeListener != null) {
+             shakeListener.pause();
++            shakeListener = null;
+         }
+-        shakeListener = null;
+-        EventBus.getDefault().postSticky(SleepTimerUpdatedEvent.cancelled());
+     }
+ 
+     protected Context getContext() {
+@@ -137,6 +141,7 @@ public class ClockSleepTimer implements SleepTimer {
+     public void updateRemainingTime(long waitingTimeOrEpisodes) {
+         this.timeLeft = waitingTimeOrEpisodes;
+         hasVibrated = false;
++        stopListeningForShakes(); // Started again when the timer is about to expire
+     }
+ 
+     @Override
+diff --git a/playback/service/src/test/java/de/danoeh/antennapod/playback/service/internal/ClockSleepTimerTest.java b/playback/service/src/test/java/de/danoeh/antennapod/playback/service/internal/ClockSleepTimerTest.java
+index 3a5f1e0..a686d2d 100644
+--- a/playback/service/src/test/java/de/danoeh/antennapod/playback/service/internal/ClockSleepTimerTest.java
++++ b/playback/service/src/test/java/de/danoeh/antennapod/playback/service/internal/ClockSleepTimerTest.java
+@@ -2,6 +2,8 @@ package de.danoeh.antennapod.playback.service.internal;
+ 
+ import android.content.Context;
+ import android.content.ContextWrapper;
++import android.hardware.Sensor;
++import android.hardware.SensorManager;
+ import de.danoeh.antennapod.event.playback.PlaybackPositionEvent;
+ import de.danoeh.antennapod.storage.preferences.SleepTimerPreferences;
+ import org.greenrobot.eventbus.EventBus;
+@@ -11,6 +13,9 @@ import org.junit.Test;
+ import org.junit.runner.RunWith;
+ import org.robolectric.RobolectricTestRunner;
+ import org.robolectric.RuntimeEnvironment;
++import org.robolectric.Shadows;
++import org.robolectric.shadows.SensorBuilder;
++import org.robolectric.shadows.ShadowSensorManager;
+ 
+ import static org.junit.Assert.assertEquals;
+ import static org.junit.Assert.assertFalse;
+@@ -75,6 +80,48 @@ public class ClockSleepTimerTest {
+         assertEquals(2, ((CountingClockSleepTimer) timer).vibrations);
+     }
+ 
++    @Test
++    public void listensToShakesOnlyInLastSecondsAfterReset() {
++        ShadowSensorManager sensors = startTimerWithAccelerometer(60000);
++        timer.updateRemainingTime(5000);
++        timer.playbackPositionUpdate(new PlaybackPositionEvent(0, 60000));
++        assertEquals(1, sensors.getListeners().size());
++
++        timer.reset();
++        assertEquals(0, sensors.getListeners().size());
++        timer.playbackPositionUpdate(new PlaybackPositionEvent(0, 60000));
++        assertEquals(0, sensors.getListeners().size());
++
++        timer.updateRemainingTime(5000);
++        timer.playbackPositionUpdate(new PlaybackPositionEvent(0, 60000));
++        assertEquals(1, sensors.getListeners().size());
++    }
++
++    @Test
++    public void listensToShakesOnlyInLastSecondsAfterExtending() {
++        ShadowSensorManager sensors = startTimerWithAccelerometer(5000);
++        timer.playbackPositionUpdate(new PlaybackPositionEvent(0, 60000));
++        assertEquals(1, sensors.getListeners().size());
++
++        timer.updateRemainingTime(60000);
++        assertEquals(0, sensors.getListeners().size());
++        timer.playbackPositionUpdate(new PlaybackPositionEvent(0, 60000));
++        assertEquals(0, sensors.getListeners().size());
++
++        timer.updateRemainingTime(5000);
++        timer.playbackPositionUpdate(new PlaybackPositionEvent(0, 60000));
++        assertEquals(1, sensors.getListeners().size());
++    }
++
++    private ShadowSensorManager startTimerWithAccelerometer(long waitingTime) {
++        Context context = RuntimeEnvironment.getApplication();
++        ShadowSensorManager sensors = Shadows.shadowOf(context.getSystemService(SensorManager.class));
++        sensors.addSensor(SensorBuilder.newBuilder().setType(Sensor.TYPE_ACCELEROMETER).build());
++        timer = new CountingClockSleepTimer(context);
++        timer.start(waitingTime);
++        return sensors;
++    }
++
+     private static class CountingClockSleepTimer extends ClockSleepTimer {
+         int vibrations = 0;
+ 
+diff --git a/storage/database/src/main/java/de/danoeh/antennapod/storage/database/DBReader.java b/storage/database/src/main/java/de/danoeh/antennapod/storage/database/DBReader.java
+index a3df071..ee0d3e2 100644
+--- a/storage/database/src/main/java/de/danoeh/antennapod/storage/database/DBReader.java
++++ b/storage/database/src/main/java/de/danoeh/antennapod/storage/database/DBReader.java
+@@ -235,7 +235,8 @@ public final class DBReader {
+     }
+ 
+     /**
+-     * Loads episodes that are eligible for automatic download, newest first.
++     * Loads episodes that are eligible for automatic download: new episodes first, from the newest to the oldest,
++     * then the episodes of the queue, in the order of the queue.
+      * This should be preferred over loading all new episodes and filtering them in Java.
+      *
+      * @param globalAutoDownloadEnabled Whether automatic download is enabled in the global settings.
+diff --git a/storage/database/src/main/java/de/danoeh/antennapod/storage/database/PodDBAdapter.java b/storage/database/src/main/java/de/danoeh/antennapod/storage/database/PodDBAdapter.java
+index b8a68c5..27ed90d 100644
+--- a/storage/database/src/main/java/de/danoeh/antennapod/storage/database/PodDBAdapter.java
++++ b/storage/database/src/main/java/de/danoeh/antennapod/storage/database/PodDBAdapter.java
+@@ -1138,15 +1138,21 @@ public class PodDBAdapter {
+                 + " IN (SELECT " + KEY_ID + " FROM " + TABLE_NAME_FEEDS
+                 + " WHERE " + KEY_DOWNLOAD_URL + " IS NULL OR " + KEY_DOWNLOAD_URL
+                 + " NOT LIKE '" + Feed.PREFIX_LOCAL_FOLDER + "%')";
++        String isInboxCandidate = "(" + TABLE_NAME_FEED_ITEMS + "." + KEY_READ + "=" + FeedItem.NEW
++                + " AND " + feedHasAutoDownload + ")";
++        String queuePosition = "(SELECT " + TABLE_NAME_QUEUE + "." + KEY_ID + " FROM " + TABLE_NAME_QUEUE
++                + " WHERE " + TABLE_NAME_QUEUE + "." + KEY_FEEDITEM + "=" + TABLE_NAME_FEED_ITEMS + "." + KEY_ID + ")";
+         String queueCondition = includeQueue ? " OR " + SELECT_KEY_IS_IN_QUEUE : "";
+         final String query = SELECT_FEED_ITEMS_AND_MEDIA
+                 + " WHERE " + TABLE_NAME_FEED_ITEMS + "." + KEY_AUTO_DOWNLOAD_ENABLED + "!=0"
+                 + " AND " + TABLE_NAME_FEED_MEDIA + "." + KEY_ID + " IS NOT NULL"
+                 + " AND " + TABLE_NAME_FEED_MEDIA + "." + KEY_DOWNLOAD_DATE + "=0"
+                 + " AND " + feedIsNotLocal
+-                + " AND ((" + TABLE_NAME_FEED_ITEMS + "." + KEY_READ + "=" + FeedItem.NEW
+-                + " AND " + feedHasAutoDownload + ")" + queueCondition + ")"
+-                + " ORDER BY " + TABLE_NAME_FEED_ITEMS + "." + KEY_PUBDATE + " DESC";
++                + " AND (" + isInboxCandidate + queueCondition + ")"
++                // Inbox first, from the newest to the oldest, then the queue in its order
++                + " ORDER BY " + isInboxCandidate + " DESC,"
++                + " CASE WHEN " + isInboxCandidate + " THEN NULL ELSE " + queuePosition + " END,"
++                + " " + TABLE_NAME_FEED_ITEMS + "." + KEY_PUBDATE + " DESC";
+         return db.rawQuery(query, null);
+     }
+ 
+diff --git a/ui/chapters/jeka.project.deps b/ui/chapters/jeka.project.deps
+index 4bb99bd..828119a 100644
+--- a/ui/chapters/jeka.project.deps
++++ b/ui/chapters/jeka.project.deps
+@@ -7,7 +7,7 @@
+ ../../storage/database
+ commons-io:commons-io:2.5
+ org.apache.commons:commons-lang3:3.22.0
+-com.squareup.okhttp3:okhttp:4.12.0
++com.squareup.okhttp3:okhttp:5.4.0
+ 
+ [test]
+ # Runs the JUnit 4 tests on the JUnit Platform of JeKa
+diff --git a/ui/glide/jeka.project.deps b/ui/glide/jeka.project.deps
+index 2233aad..0d24f22 100644
+--- a/ui/glide/jeka.project.deps
++++ b/ui/glide/jeka.project.deps
+@@ -4,7 +4,7 @@
+ androidx.palette:palette:1.0.0
+ com.github.bumptech.glide:glide:4.16.0
+ com.github.bumptech.glide:okhttp3-integration:4.16.0
+-com.squareup.okhttp3:okhttp:4.12.0
++com.squareup.okhttp3:okhttp:5.4.0
+ commons-io:commons-io:2.5
+ 
+ [processor]
+diff --git a/ui/preferences/jeka.project.deps b/ui/preferences/jeka.project.deps
+index 7cbe268..c9ca300 100644
+--- a/ui/preferences/jeka.project.deps
++++ b/ui/preferences/jeka.project.deps
+@@ -19,8 +19,8 @@ androidx.work:work-runtime:2.11.2
+ io.reactivex.rxjava3:rxandroid:3.0.2
+ io.reactivex.rxjava3:rxjava:3.1.12
+ com.github.bumptech.glide:glide:4.16.0
+-com.squareup.okhttp3:okhttp:4.12.0
+-com.squareup.okhttp3:okhttp-urlconnection:4.12.0
++com.squareup.okhttp3:okhttp:5.4.0
++com.squareup.okhttp3:okhttp-urlconnection:5.4.0
+ org.greenrobot:eventbus:3.3.1
+ com.bytehamster:lib.preferencesearch:2.7.3
+ 
+diff --git a/ui/transcript/jeka.project.deps b/ui/transcript/jeka.project.deps
+index a2f5fed..bc75384 100644
+--- a/ui/transcript/jeka.project.deps
++++ b/ui/transcript/jeka.project.deps
+@@ -5,5 +5,5 @@
+ ../../parser/transcript
+ commons-io:commons-io:2.5
+ org.apache.commons:commons-lang3:3.22.0
+-com.squareup.okhttp3:okhttp:4.12.0
++com.squareup.okhttp3:okhttp:5.4.0
+ 

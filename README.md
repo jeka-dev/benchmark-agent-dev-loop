@@ -11,7 +11,7 @@ The other folders of `results` are pilots, not to be published: `results/pilot` 
 `pilot-loop-6-jeka-0.12.1`, the agent went back to the released 0.12.0, and one run is counted as failed by mistake: its
 tests ran in a copy of the project, where the harness didn't look.
 
-An [Android benchmark](android/README.md), JeKa against Gradle, uses the same harness. JeKa uses fewer tokens there, and takes a little less time.
+An [Android benchmark](android/README.md), JeKa against Gradle, uses the same harness. To create an application, JeKa uses fewer tokens and takes a little less time. On a large existing application, it costs about 10 % more, and takes less time.
 
 ## Protocol
 
