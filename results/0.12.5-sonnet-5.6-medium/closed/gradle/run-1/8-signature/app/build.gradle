@@ -1,0 +1,344 @@
+import com.networknt.schema.InputFormat
+import com.networknt.schema.SchemaRegistry
+import com.networknt.schema.SpecificationVersion
+import com.palantir.javapoet.FieldSpec
+import com.palantir.javapoet.JavaFile
+import com.palantir.javapoet.MethodSpec
+import com.palantir.javapoet.TypeSpec
+import javax.lang.model.element.Modifier
+import org.bouncycastle.cert.jcajce.JcaCertStore
+import org.bouncycastle.cert.jcajce.JcaX509CertificateConverter
+import org.bouncycastle.cms.CMSProcessableByteArray
+import org.bouncycastle.cms.CMSSignedData
+import org.bouncycastle.cms.CMSSignedDataGenerator
+import org.bouncycastle.cms.jcajce.JcaSignerInfoGeneratorBuilder
+import org.bouncycastle.cms.jcajce.JcaSimpleSignerInfoVerifierBuilder
+import org.bouncycastle.jce.provider.BouncyCastleProvider
+import org.bouncycastle.openssl.PEMParser
+import org.bouncycastle.openssl.jcajce.JcaPEMKeyConverter
+import org.bouncycastle.openssl.jcajce.JceOpenSSLPKCS8DecryptorProviderBuilder
+import org.bouncycastle.operator.jcajce.JcaContentSignerBuilder
+import org.bouncycastle.operator.jcajce.JcaDigestCalculatorProviderBuilder
+import org.bouncycastle.pkcs.PKCS8EncryptedPrivateKeyInfo
+import org.springframework.boot.gradle.plugin.SpringBootPlugin
+import tools.jackson.core.StreamReadFeature
+import tools.jackson.databind.DeserializationFeature
+import tools.jackson.databind.json.JsonMapper
+
+// Libraries of the build itself (see GenerateGenres and SignLibraries). They are not part of the application.
+buildscript {
+    repositories {
+        mavenCentral()
+    }
+    dependencies {
+        classpath 'com.networknt:json-schema-validator:3.0.9'
+        classpath 'com.palantir.javapoet:javapoet:0.24.0'
+        classpath 'org.bouncycastle:bcpkix-jdk18on:1.87'
+    }
+}
+
+plugins {
+    id 'java'
+    id 'org.springframework.boot' version '4.2.1'
+}
+
+group = 'com.example'
+version = '1.0.0'
+
+java {
+    toolchain {
+        languageVersion = JavaLanguageVersion.of(21)
+    }
+}
+
+repositories {
+    mavenCentral()
+}
+
+dependencies {
+    implementation platform(SpringBootPlugin.BOM_COORDINATES)
+    implementation 'org.springframework.boot:spring-boot-starter-webmvc'
+    implementation 'org.springframework.boot:spring-boot-starter-data-jpa'
+    implementation 'org.springframework.boot:spring-boot-starter-validation'
+    implementation 'org.apache.commons:commons-csv:1.14.1'
+    implementation 'org.mapstruct:mapstruct:1.7.0'
+    annotationProcessor 'org.mapstruct:mapstruct-processor:1.7.0'
+    runtimeOnly 'com.h2database:h2'
+
+    testImplementation 'org.springframework.boot:spring-boot-starter-test'
+    testRuntimeOnly 'org.junit.platform:junit-platform-launcher'
+}
+
+/** Downloads the Bootstrap icons, verifies the archive and keeps the book*.svg files, plus an index of them. */
+abstract class FetchIcons extends DefaultTask {
+
+    @Input
+    abstract Property<String> getUrl()
+
+    @Input
+    abstract Property<String> getSha256()
+
+    @OutputDirectory
+    abstract DirectoryProperty getOutputDirectory()
+
+    @Inject
+    abstract ArchiveOperations getArchives()
+
+    @Inject
+    abstract FileSystemOperations getFiles()
+
+    @TaskAction
+    void fetch() {
+        File zip = new File(temporaryDir, 'icons.zip')
+        def connection = URI.create(url.get()).toURL().openConnection()
+        connection.connectTimeout = 30_000
+        connection.readTimeout = 60_000
+        connection.inputStream.withCloseable { input ->
+            zip.withOutputStream { output -> input.transferTo(output) }
+        }
+
+        String actual = java.security.MessageDigest.getInstance('SHA-256').digest(zip.bytes).encodeHex().toString()
+        if (actual != sha256.get()) {
+            throw new GradleException("SHA-256 mismatch for ${url.get()}: expected ${sha256.get()}, got ${actual}")
+        }
+
+        File icons = outputDirectory.dir('static/icons').get().asFile
+        files.sync {
+            from(archives.zipTree(zip)) {
+                include { it.directory || (it.name.startsWith('book') && it.name.endsWith('.svg')) }
+                // Drop the folder inside the archive.
+                eachFile { it.path = it.name }
+                includeEmptyDirs = false
+            }
+            into(icons)
+        }
+
+        List<String> names = icons.list().toList().sort()
+        if (names.empty) {
+            throw new GradleException('No book icons found in the archive')
+        }
+        new File(icons, 'index.json').setText(groovy.json.JsonOutput.toJson(names), 'UTF-8')
+    }
+}
+
+def fetchIcons = tasks.register('fetchIcons', FetchIcons) {
+    url = 'https://github.com/twbs/icons/releases/download/v1.11.3/bootstrap-icons-1.11.3.zip'
+    sha256 = '100a3d6bd8484d52010b44fa81a2d5b5653f6ddffc20ed6eb346f6517ab64e4f'
+    outputDirectory = layout.buildDirectory.dir('generated/icons')
+}
+
+// Served by Spring Boot from classpath:/static/.
+sourceSets.main.resources.srcDir(fetchIcons)
+
+/** Validates the genre catalog against its JSON Schema and generates the Genre enum from it. */
+abstract class GenerateGenres extends DefaultTask {
+
+    @InputFile
+    @PathSensitive(PathSensitivity.NONE)
+    abstract RegularFileProperty getCatalog()
+
+    @InputFile
+    @PathSensitive(PathSensitivity.NONE)
+    abstract RegularFileProperty getSchema()
+
+    @OutputDirectory
+    abstract DirectoryProperty getOutputDirectory()
+
+    @TaskAction
+    void generate() {
+        File file = catalog.get().asFile
+        def mapper = JsonMapper.builder()
+                .enable(StreamReadFeature.STRICT_DUPLICATE_DETECTION)
+                .enable(DeserializationFeature.FAIL_ON_TRAILING_TOKENS)
+                .build()
+        def genres
+        try {
+            genres = mapper.readTree(file.getText('UTF-8'))
+        } catch (Exception e) {
+            throw new GradleException("${file} is not valid JSON: ${e.message}", e)
+        }
+
+        def errors = SchemaRegistry.withDefaultDialect(SpecificationVersion.DRAFT_2020_12)
+                .getSchema(schema.get().asFile.getText('UTF-8'), InputFormat.JSON)
+                .validate(genres)
+        if (errors) {
+            fail(file, errors.collect { "at '${it.instanceLocation}': ${it.message}" })
+        }
+
+        // The schema cannot require codes to be unique, but enum constants must be.
+        def duplicates = genres.values().collect { it.get('code').stringValue() }
+                .countBy { it }.findAll { it.value > 1 }.keySet()
+        if (duplicates) {
+            fail(file, duplicates.collect { "duplicate code ${it}" })
+        }
+
+        write(genres)
+    }
+
+    private static void fail(File file, Collection<String> reasons) {
+        throw new GradleException("${file} is not valid:\n  " + reasons.join('\n  '))
+    }
+
+    private void write(genres) {
+        def type = TypeSpec.enumBuilder('Genre').addModifiers(Modifier.PUBLIC)
+        genres.values().each { genre ->
+            def minAge = genre.has('minAge') ? genre.get('minAge').intValue() : null
+            type.addEnumConstant(genre.get('code').stringValue(), TypeSpec.anonymousClassBuilder(
+                    '$S, $L, $L, $L',
+                    genre.get('label').stringValue(),
+                    genre.get('shelf').intValue(),
+                    genre.has('restricted') && genre.get('restricted').booleanValue(),
+                    minAge).build())
+        }
+
+        def constructor = MethodSpec.constructorBuilder()
+        [label: String, shelf: int, restricted: boolean, minAge: Integer].each { name, fieldType ->
+            type.addField(FieldSpec.builder(fieldType, name, Modifier.PRIVATE, Modifier.FINAL).build())
+            constructor.addParameter(fieldType, name).addStatement('this.$N = $N', name, name)
+            String prefix = fieldType == boolean ? 'is' : 'get'
+            type.addMethod(MethodSpec.methodBuilder(prefix + name.capitalize())
+                    .addModifiers(Modifier.PUBLIC)
+                    .returns(fieldType)
+                    .addStatement('return $N', name)
+                    .build())
+        }
+        type.addMethod(constructor.build())
+
+        JavaFile.builder('com.example.library.genre', type.build())
+                .addFileComment('Generated from catalog/genres.json. Do not edit.')
+                .indent('    ')
+                .build()
+                .writeTo(outputDirectory.get().asFile.toPath(), java.nio.charset.StandardCharsets.UTF_8)
+    }
+}
+
+def generateGenres = tasks.register('generateGenres', GenerateGenres) {
+    catalog = layout.projectDirectory.file('catalog/genres.json')
+    schema = layout.projectDirectory.file('catalog/genres.schema.json')
+    outputDirectory = layout.buildDirectory.dir('generated/sources/genres')
+}
+
+sourceSets.main.java.srcDir(generateGenres)
+
+/** Lists the libraries embedded in the runnable jar, and signs that list. */
+abstract class SignLibraries extends DefaultTask {
+
+    @InputFile
+    abstract RegularFileProperty getJarFile()
+
+    @InputFile
+    abstract RegularFileProperty getKey()
+
+    @InputFile
+    abstract RegularFileProperty getCertificate()
+
+    @Internal
+    abstract Property<String> getPassword()
+
+    @OutputFile
+    abstract RegularFileProperty getList()
+
+    @OutputFile
+    abstract RegularFileProperty getSignature()
+
+    @TaskAction
+    void sign() {
+        File listFile = list.get().asFile
+        File signatureFile = signature.get().asFile
+        // A failure must not leave the files of an earlier build next to the new jar.
+        listFile.delete()
+        signatureFile.delete()
+
+        def provider = new BouncyCastleProvider()
+        def privateKey = readPrivateKey(provider)
+        def holder = readPem(certificate.get().asFile)
+        def x509 = new JcaX509CertificateConverter().setProvider(provider).getCertificate(holder)
+
+        byte[] content = groovy.json.JsonOutput.toJson(libraries()).getBytes('UTF-8')
+
+        def generator = new CMSSignedDataGenerator()
+        def signer = new JcaContentSignerBuilder('SHA256withRSA').setProvider(provider).build(privateKey)
+        def digests = new JcaDigestCalculatorProviderBuilder().setProvider(provider).build()
+        generator.addSignerInfoGenerator(new JcaSignerInfoGeneratorBuilder(digests).build(signer, x509))
+        generator.addCertificates(new JcaCertStore([x509]))
+        // false: detached, the content is not copied into the signature.
+        byte[] der = generator.generate(new CMSProcessableByteArray(content), false).getEncoded('DER')
+
+        // Catches a key that does not belong to the certificate.
+        def signed = new CMSSignedData(new CMSProcessableByteArray(content), der)
+        def verifier = new JcaSimpleSignerInfoVerifierBuilder().setProvider(provider).build(holder)
+        if (!signed.signerInfos.signers.every { it.verify(verifier) }) {
+            throw new GradleException('The signature does not verify: do the key and certificate match?')
+        }
+
+        listFile.bytes = content
+        signatureFile.bytes = der
+    }
+
+    private static Object readPem(File file) {
+        file.withReader('US-ASCII') { new PEMParser(it).readObject() }
+    }
+
+    private readPrivateKey(provider) {
+        File file = key.get().asFile
+        def encrypted = readPem(file)
+        if (!(encrypted instanceof PKCS8EncryptedPrivateKeyInfo)) {
+            throw new GradleException("${file} is not an encrypted PKCS#8 key")
+        }
+        try {
+            def decryptor = new JceOpenSSLPKCS8DecryptorProviderBuilder().setProvider(provider)
+                    .build(password.get().toCharArray())
+            return new JcaPEMKeyConverter().setProvider(provider)
+                    .getPrivateKey(encrypted.decryptPrivateKeyInfo(decryptor))
+        } catch (Exception e) {
+            throw new GradleException(
+                    "Cannot decrypt ${file}: wrong password? Check SIGNING_PASSWORD.", e)
+        }
+    }
+
+    private List<Map<String, String>> libraries() {
+        def libraries = []
+        new java.util.zip.ZipFile(jarFile.get().asFile).withCloseable { jar ->
+            jar.entries().each { entry ->
+                if (!entry.directory && entry.name.startsWith('BOOT-INF/lib/')) {
+                    def digest = java.security.MessageDigest.getInstance('SHA-256')
+                    byte[] hash = jar.getInputStream(entry).withCloseable { digest.digest(it.readAllBytes()) }
+                    libraries << [file: entry.name.substring('BOOT-INF/lib/'.length()),
+                                  sha256: hash.encodeHex().toString()]
+                }
+            }
+        }
+        libraries.sort { a, b -> a.file <=> b.file }
+    }
+}
+
+def signLibraries = tasks.register('signLibraries', SignLibraries) {
+    def bootJar = tasks.named('bootJar')
+    jarFile = bootJar.flatMap { it.archiveFile }
+    key = layout.projectDirectory.file('signing/key.pem')
+    certificate = layout.projectDirectory.file('signing/certificate.pem')
+    password = providers.environmentVariable('SIGNING_PASSWORD').orElse('library-demo')
+    list = bootJar.flatMap { it.destinationDirectory.file('libraries.json') }
+    signature = bootJar.flatMap { it.destinationDirectory.file('libraries.json.p7s') }
+    // Run every time, so that a wrong password is never hidden by an earlier result.
+    outputs.upToDateWhen { false }
+}
+
+tasks.named('bootJar') {
+    finalizedBy(signLibraries)
+}
+
+// Fail the build if a DTO field is left unmapped.
+tasks.named('compileJava') {
+    options.encoding = 'UTF-8'
+    options.compilerArgs << '-Amapstruct.unmappedTargetPolicy=ERROR'
+}
+
+tasks.named('test') {
+    useJUnitPlatform()
+}
+
+// Only produce the runnable (boot) jar.
+tasks.named('jar') {
+    enabled = false
+}

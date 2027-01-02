@@ -1,0 +1,145 @@
+plugins {
+    id 'java'
+    id 'org.springframework.boot' version '4.2.1'
+    id 'io.spring.dependency-management' version '1.1.7'
+}
+
+group = 'com.example'
+version = '1.0.0'
+
+java {
+    toolchain {
+        languageVersion = JavaLanguageVersion.of(21)
+    }
+}
+
+repositories {
+    mavenCentral()
+}
+
+dependencies {
+    implementation 'org.springframework.boot:spring-boot-starter-webmvc'
+    implementation 'org.springframework.boot:spring-boot-starter-data-jpa'
+    implementation 'org.springframework.boot:spring-boot-starter-validation'
+    implementation 'org.apache.commons:commons-csv:1.14.1'
+    implementation 'org.mapstruct:mapstruct:1.7.0'
+    annotationProcessor 'org.mapstruct:mapstruct-processor:1.7.0'
+    runtimeOnly 'com.h2database:h2'
+
+    testImplementation 'org.springframework.boot:spring-boot-starter-webmvc-test'
+    testRuntimeOnly 'org.junit.platform:junit-platform-launcher'
+}
+
+// Only the executable jar is produced.
+tasks.named('jar') {
+    enabled = false
+}
+
+tasks.named('test') {
+    useJUnitPlatform()
+}
+
+/**
+ * Downloads the Bootstrap Icons release, verifies it, extracts the book*.svg files and lists them in index.json.
+ */
+abstract class FetchIcons extends DefaultTask {
+
+    @Input
+    abstract Property<String> getUrl()
+
+    @Input
+    abstract Property<String> getSha256()
+
+    @OutputDirectory
+    abstract DirectoryProperty getOutputDirectory()
+
+    @Inject
+    abstract FileSystemOperations getFiles()
+
+    @Inject
+    abstract ArchiveOperations getArchives()
+
+    @TaskAction
+    void fetch() {
+        File zip = download()
+
+        String actual = java.security.MessageDigest.getInstance('SHA-256').digest(zip.bytes).encodeHex().toString()
+        if (actual != sha256.get()) {
+            throw new GradleException("SHA-256 mismatch for ${url.get()}: expected ${sha256.get()}, got ${actual}")
+        }
+
+        File output = outputDirectory.get().asFile
+        // sync also removes anything left over from an earlier run.
+        files.sync {
+            from(archives.zipTree(zip)) {
+                include '**/book*.svg'
+                eachFile { relativePath = new RelativePath(true, name) } // drop the folders of the archive
+                includeEmptyDirs = false
+            }
+            into(output)
+            duplicatesStrategy = DuplicatesStrategy.FAIL
+        }
+        List<String> names = output.list().toList().sort()
+        new File(output, 'index.json').setText(groovy.json.JsonOutput.toJson(names), 'UTF-8')
+    }
+
+    private File download() {
+        File zip = new File(temporaryDir, 'icons.zip')
+        def client = java.net.http.HttpClient.newBuilder()
+                .followRedirects(java.net.http.HttpClient.Redirect.NORMAL)
+                .connectTimeout(java.time.Duration.ofSeconds(30))
+                .build()
+        def request = java.net.http.HttpRequest.newBuilder(URI.create(url.get()))
+                .timeout(java.time.Duration.ofMinutes(2))
+                .build()
+        def response = client.send(request, java.net.http.HttpResponse.BodyHandlers.ofFile(zip.toPath()))
+        if (response.statusCode() != 200) {
+            throw new GradleException("Download of ${url.get()} failed with HTTP status ${response.statusCode()}")
+        }
+        return zip
+    }
+}
+
+def fetchIcons = tasks.register('fetchIcons', FetchIcons) {
+    description = 'Downloads and verifies the icons that are embedded in the jar.'
+    url = 'https://github.com/twbs/icons/releases/download/v1.11.3/bootstrap-icons-1.11.3.zip'
+    sha256 = '100a3d6bd8484d52010b44fa81a2d5b5653f6ddffc20ed6eb346f6517ab64e4f'
+    outputDirectory = layout.buildDirectory.dir('generated/icons')
+}
+
+// Spring Boot serves what is under static/, so these end up at /icons/*.
+tasks.named('processResources') {
+    from(fetchIcons) {
+        into 'static/icons'
+    }
+}
+
+// The Genre enum is generated from the catalog (see buildSrc), and compiled with the application.
+def generateGenres = tasks.register('generateGenres', GenerateGenres) {
+    description = 'Validates catalog/genres.json and generates the Genre enum.'
+    catalog = file('catalog/genres.json')
+    schema = file('catalog/genres.schema.json')
+    packageName = 'com.example.library'
+    outputDirectory = layout.buildDirectory.dir('generated/sources/genres')
+}
+
+sourceSets.main.java.srcDir(generateGenres)
+
+tasks.withType(JavaCompile).configureEach {
+    options.encoding = 'UTF-8'
+}
+
+// Each time the runnable jar is built, the list of its libraries is written and signed next to it (see buildSrc).
+def signLibraries = tasks.register('signLibraries', SignLibraries) {
+    description = 'Writes libraries.json for the runnable jar, and signs it.'
+    jar = tasks.named('bootJar').flatMap { it.archiveFile }
+    key = file('signing/key.pem')
+    certificate = file('signing/certificate.pem')
+    password = providers.environmentVariable('SIGNING_PASSWORD').orElse('library-demo')
+    libraryList = layout.buildDirectory.file('libs/libraries.json')
+    signature = layout.buildDirectory.file('libs/libraries.json.p7s')
+}
+
+tasks.named('bootJar') {
+    finalizedBy(signLibraries)
+}
