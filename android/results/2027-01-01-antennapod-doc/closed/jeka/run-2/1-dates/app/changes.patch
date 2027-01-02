@@ -1,0 +1,57 @@
+diff --git a/parser/feed/src/main/java/de/danoeh/antennapod/parser/feed/util/DateUtils.java b/parser/feed/src/main/java/de/danoeh/antennapod/parser/feed/util/DateUtils.java
+index 331741b..4281605 100644
+--- a/parser/feed/src/main/java/de/danoeh/antennapod/parser/feed/util/DateUtils.java
++++ b/parser/feed/src/main/java/de/danoeh/antennapod/parser/feed/util/DateUtils.java
+@@ -42,6 +42,9 @@ public abstract class DateUtils {
+         date = date.replaceAll("CEST$", "+0200");
+         date = date.replaceAll("CET$", "+0100");
+ 
++        // "UT", "Z" and the military zones of RFC 822 (single letters, except J) are all read as UTC, see RFC 2822
++        date = date.replaceAll("(?i)(?<=\\d) ?(UT|[A-IK-Z])$", " +0000");
++
+         // some generators use "Sept" for September
+         date = date.replaceAll("\\bSept\\b", "Sep");
+ 
+diff --git a/parser/feed/src/test/java/de/danoeh/antennapod/parser/feed/element/util/DateUtilsTest.java b/parser/feed/src/test/java/de/danoeh/antennapod/parser/feed/element/util/DateUtilsTest.java
+index 874a47c..262974f 100644
+--- a/parser/feed/src/test/java/de/danoeh/antennapod/parser/feed/element/util/DateUtilsTest.java
++++ b/parser/feed/src/test/java/de/danoeh/antennapod/parser/feed/element/util/DateUtilsTest.java
+@@ -9,6 +9,7 @@ import java.util.GregorianCalendar;
+ import java.util.TimeZone;
+ 
+ import static org.junit.Assert.assertEquals;
++import static org.junit.Assert.assertNull;
+ 
+ /**
+  * Unit test for {@link DateUtils}.
+@@ -181,4 +182,30 @@ public class DateUtilsTest {
+         final Date actual = DateUtils.parse("Sun 01 Mar 2015 01:00:00 GMT-0400 (EDT)");
+         assertEquals(expected, actual);
+     }
++
++    @Test
++    public void testParseDateWithUniversalTimezones() {
++        GregorianCalendar exp = new GregorianCalendar(2026, Calendar.DECEMBER, 17, 0, 41, 0);
++        exp.setTimeZone(TimeZone.getTimeZone("UTC"));
++        Date expected = new Date(exp.getTimeInMillis());
++        assertEquals(expected, DateUtils.parse("Thu, 17 Dec 2026 00:41:00 UT"));
++        assertEquals(expected, DateUtils.parse("Thu, 17 Dec 2026 00:41:00 Z"));
++        assertEquals(expected, DateUtils.parse("Thu, 17 Dec 2026 00:41:00Z"));
++        assertEquals(expected, DateUtils.parse("Thu, 17 Dec 2026 00:41 UT"));
++        assertEquals(expected, DateUtils.parse("Thu, 17 Dec 26 00:41:00 UT"));
++        assertEquals(expected, DateUtils.parse("17 Dec 2026 00:41:00 UT"));
++        assertEquals(expected, DateUtils.parse("2026-12-17T00:41:00Z"));
++        assertEquals(expected, DateUtils.parse("2026-12-17T00:41:00 UT"));
++    }
++
++    @Test
++    public void testParseDateWithMilitaryTimezones() {
++        GregorianCalendar exp = new GregorianCalendar(2026, Calendar.DECEMBER, 17, 0, 41, 0);
++        exp.setTimeZone(TimeZone.getTimeZone("UTC"));
++        Date expected = new Date(exp.getTimeInMillis());
++        for (char zone : "ABCDEFGHIKLMNOPQRSTUVWXY".toCharArray()) {
++            assertEquals("Zone " + zone, expected, DateUtils.parse("Thu, 17 Dec 2026 00:41:00 " + zone));
++        }
++        assertNull(DateUtils.parse("Thu, 17 Dec 2026 00:41:00 J"));
++    }
+ }

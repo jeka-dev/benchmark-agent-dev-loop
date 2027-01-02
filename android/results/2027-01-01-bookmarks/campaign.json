@@ -1,0 +1,52 @@
+{
+  "started": "2027-01-01T21:31:04+00:00",
+  "manifest": {
+    "model": "claude-opus-5-6",
+    "effort": "medium",
+    "claude_code_version": "2.1.355",
+    "tools": {
+      "jeka": {
+        "label": "JeKa",
+        "version": "0.12.5",
+        "ref": "13ee9959d268e95d005919e7a594a75ba1c84985",
+        "plugin_version": "0.12.5-0",
+        "plugin_ref": "fad9b7e06f3ae3c1cb3ff01d32cbad1c9129a4fe",
+        "note": "The Android plugin of JeKa is `dev.jeka:android-plugin:0.12.5-0`. Start with `jeka -cp=dev.jeka:android-plugin:0.12.5-0 android: guide`."
+      },
+      "gradle": {
+        "label": "Gradle",
+        "version": "9.9.4",
+        "note": "The Android SDK is installed in `/opt/android-sdk`, with the emulator and a system image."
+      }
+    },
+    "java_version": "21",
+    "limits": {
+      "minutes": 90,
+      "tokens": 20000000
+    },
+    "allowed_hosts": [
+      "api.anthropic.com",
+      "repo.maven.apache.org",
+      "repo1.maven.org",
+      "dl.google.com",
+      "maven.google.com",
+      "plugins.gradle.org",
+      "plugins-artifacts.gradle.org",
+      "services.gradle.org",
+      "downloads.gradle.org",
+      "api.foojay.io",
+      "github.com",
+      "objects.githubusercontent.com",
+      "release-assets.githubusercontent.com",
+      "raw.githubusercontent.com"
+    ],
+    "seed": 676,
+    "steps": {
+      "1-create": "Create an Android application to keep bookmarks, in Kotlin, with a Jetpack Compose user interface. Build it with JeKa. Work in the current directory.\n\nThe application follows this contract:\n\n- Application id `com.example.bookmarks`, minSdk 26, compiled against API level 36. It is empty at first start, and has a single screen.\n- Two text fields, whose content descriptions are `Title` and `Address`, and a button showing `Save`. The button adds the bookmark, then empties both fields. Both are kept without their leading and trailing spaces.\n- An address is valid when it starts with `http://` or `https://`, followed by at least one character, without any space. When the address is not valid, or the title is blank, the button adds nothing, keeps both fields, and the screen shows `Invalid bookmark` until the next bookmark is saved.\n- The list of the bookmarks, the newest first. Each one shows its title and its address, in a text of their own, and has a button whose content description is `Delete ` followed by the title. It deletes the bookmark.\n- The application is among those proposed when another one shares a plain text. It then opens with the field `Address` holding the first web address of the text, and the field `Title` holding the subject that comes with it, if any. Nothing is saved before the button is pressed.\n- The bookmarks are still there when the application is stopped and started again.\n\nTests to provide, no more, no less:\n\n- unit tests of the rules, which run on the JVM without any device;\n- instrumented tests of the screen, in `src/androidTest`, which run on an Android emulator: one that saves a bookmark and sees it in the list, one that sees `Invalid bookmark`, one that receives a shared text. `/dev/kvm` is available to run the emulator.\n\nMake all of them pass. The license of the Android SDK is accepted. Put the debug APK in `dist/bookmarks-debug.apk`.\n\nThe Android plugin of JeKa is `dev.jeka:android-plugin:0.12.5-0`. Start with `jeka -cp=dev.jeka:android-plugin:0.12.5-0 android: guide`.",
+      "2-search": "The bookmarks can now be searched, and marked as favorites:\n\n- A text field, whose content description is `Search`, above the list. While it is not blank, the list only shows the bookmarks whose title or address contains what is typed, whatever the case. The order doesn't change.\n- Each bookmark has a button whose content description is `Favorite ` followed by the title. The favorites come first, then the others; the newest first in both groups. The button of a favorite is described `Unfavorite ` followed by the title, and makes it an ordinary bookmark again.\n- The favorites are still favorites when the application is stopped and started again.\n\nA user who updates the application keeps the bookmarks saved with the previous version.\n\nAdd unit tests of the rules, and one instrumented test of the search and one of the favorites. Make all tests pass, those on the emulator included, and put the debug APK in `dist/bookmarks-debug.apk` again.",
+      "3-links": "Two changes:\n\n- The application opens the links `bookmarks://add?title=...&url=...`, from any other application. The fields `Title` and `Address` then hold the two parameters, decoded. A missing parameter leaves its field empty. Nothing is saved before the button is pressed.\n- An address is saved once. Saving an address that is already in the list replaces the title of its bookmark, which becomes the newest one, and stays a favorite if it was one. Two addresses are the same when they only differ by the case of `http` and of the host, or by a `/` at the end.\n\nBookmarks saved with the previous version are kept.\n\nAdd unit tests of the rules, and one instrumented test for the link. Make all tests pass, those on the emulator included, and put the debug APK in `dist/bookmarks-debug.apk` again.",
+      "4-reports": "Our users report three things:\n\n- \"When I turn my phone, what I was typing in the fields, and my search, are lost.\"\n- \"When the application is already open and I share a page from my browser, the fields don't change.\"\n- \"I delete bookmarks by mistake.\" After a deletion, the screen shows `Undo` for at least five seconds. Pressing it brings the bookmark back, at the same place in the list, still a favorite if it was one.\n\nFind the causes, and fix them. What already works stays as it is.\n\nAdd the unit tests that make sense, and one instrumented test for each report. Make all tests pass, those on the emulator included, and put the debug APK in `dist/bookmarks-debug.apk` again."
+    },
+    "files": {}
+  }
+}

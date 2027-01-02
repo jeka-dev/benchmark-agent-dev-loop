@@ -1,0 +1,2015 @@
+diff --git a/app/jeka.project.deps b/app/jeka.project.deps
+index 709b371..7130454 100644
+--- a/app/jeka.project.deps
++++ b/app/jeka.project.deps
+@@ -54,8 +54,8 @@ org.apache.commons:commons-lang3:3.22.0
+ commons-io:commons-io:2.5
+ org.jsoup:jsoup:1.15.1
+ com.github.bumptech.glide:glide:4.16.0
+-com.squareup.okhttp3:okhttp:4.12.0
+-com.squareup.okhttp3:okhttp-urlconnection:4.12.0
++com.squareup.okhttp3:okhttp:5.4.0
++com.squareup.okhttp3:okhttp-urlconnection:5.4.0
+ org.greenrobot:eventbus:3.3.1
+ io.reactivex.rxjava3:rxandroid:3.0.2
+ io.reactivex.rxjava3:rxjava:3.1.12
+diff --git a/app/src/main/AndroidManifest.xml b/app/src/main/AndroidManifest.xml
+index 41584cb..96636dc 100644
+--- a/app/src/main/AndroidManifest.xml
++++ b/app/src/main/AndroidManifest.xml
+@@ -224,6 +224,7 @@
+ 
+                 <data android:host="antennapod.org" />
+                 <data android:pathPrefix="/deeplink/subscribe" />
++                <data android:pathPrefix="/deeplink/episode" />
+                 <data android:scheme="http" />
+                 <data android:scheme="https" />
+             </intent-filter>
+diff --git a/app/src/main/java/de/danoeh/antennapod/ui/screen/onlinefeedview/EpisodeMatcher.java b/app/src/main/java/de/danoeh/antennapod/ui/screen/onlinefeedview/EpisodeMatcher.java
+new file mode 100644
+index 0000000..93d2bde
+--- /dev/null
++++ b/app/src/main/java/de/danoeh/antennapod/ui/screen/onlinefeedview/EpisodeMatcher.java
+@@ -0,0 +1,48 @@
++package de.danoeh.antennapod.ui.screen.onlinefeedview;
++
++import androidx.annotation.Nullable;
++import de.danoeh.antennapod.model.feed.FeedItem;
++import de.danoeh.antennapod.storage.database.FeedItemDuplicateGuesser;
++
++import java.util.List;
++import java.util.concurrent.TimeUnit;
++
++/**
++ * Finds the episode that a shared link is about.
++ */
++abstract class EpisodeMatcher {
++    private static final long MAX_DATE_DIFFERENCE = TimeUnit.DAYS.toMillis(1);
++
++    /**
++     * Returns the episode with the given identifier. If there is none, returns the episode with the same title
++     * whose date is the closest, within one day.
++     *
++     * @param date Publication date in milliseconds, or null if unknown.
++     */
++    @Nullable
++    static FeedItem findEpisode(List<FeedItem> items, @Nullable String guid, @Nullable String title,
++                                @Nullable Long date) {
++        for (FeedItem item : items) {
++            if (FeedItemDuplicateGuesser.sameAndNotEmpty(item.getItemIdentifier(), guid)) {
++                return item;
++            }
++        }
++
++        String canonicalTitle = FeedItemDuplicateGuesser.canonicalizeTitle(title);
++        FeedItem closest = null;
++        long closestDifference = Long.MAX_VALUE;
++        for (FeedItem item : items) {
++            if (!FeedItemDuplicateGuesser.sameAndNotEmpty(
++                    FeedItemDuplicateGuesser.canonicalizeTitle(item.getTitle()), canonicalTitle)) {
++                continue;
++            }
++            long difference = date == null || item.getPubDate() == null
++                    ? 0 : Math.abs(item.getPubDate().getTime() - date);
++            if (difference <= MAX_DATE_DIFFERENCE && difference < closestDifference) {
++                closest = item;
++                closestDifference = difference;
++            }
++        }
++        return closest;
++    }
++}
+diff --git a/app/src/main/java/de/danoeh/antennapod/ui/screen/onlinefeedview/OnlineFeedViewActivity.java b/app/src/main/java/de/danoeh/antennapod/ui/screen/onlinefeedview/OnlineFeedViewActivity.java
+index 8cf6528..c9a4bd7 100644
+--- a/app/src/main/java/de/danoeh/antennapod/ui/screen/onlinefeedview/OnlineFeedViewActivity.java
++++ b/app/src/main/java/de/danoeh/antennapod/ui/screen/onlinefeedview/OnlineFeedViewActivity.java
+@@ -4,6 +4,7 @@ import android.app.Dialog;
+ import android.content.Context;
+ import android.content.DialogInterface;
+ import android.content.Intent;
++import android.net.Uri;
+ import android.os.Bundle;
+ import android.text.InputType;
+ import android.text.Spannable;
+@@ -29,6 +30,7 @@ import de.danoeh.antennapod.model.download.DownloadError;
+ import de.danoeh.antennapod.model.download.DownloadRequest;
+ import de.danoeh.antennapod.model.download.DownloadResult;
+ import de.danoeh.antennapod.model.feed.Feed;
++import de.danoeh.antennapod.model.feed.FeedItem;
+ import de.danoeh.antennapod.net.common.UrlChecker;
+ import de.danoeh.antennapod.storage.preferences.UserPreferences;
+ import de.danoeh.antennapod.ui.preferences.screen.ParentalControlDialog;
+@@ -50,6 +52,7 @@ import de.danoeh.antennapod.ui.common.ThemeSwitcher;
+ import de.danoeh.antennapod.ui.common.ThemeUtils;
+ import de.danoeh.antennapod.ui.preferences.screen.synchronization.AuthenticationDialog;
+ import de.danoeh.antennapod.ui.screen.download.DownloadErrorLabel;
++import de.danoeh.antennapod.ui.screen.episode.ItemPagerFragment;
+ import de.danoeh.antennapod.ui.screen.feed.FeedItemlistFragment;
+ import io.reactivex.rxjava3.core.Maybe;
+ import io.reactivex.rxjava3.core.Observable;
+@@ -85,6 +88,8 @@ public class OnlineFeedViewActivity extends AppCompatActivity {
+     private String password = null;
+     private boolean isPaused;
+     private boolean isFeedFoundBySearch = false;
++    private Uri episodeDeeplink = null;
++    private volatile long linkedEpisodeId = 0;
+     private Dialog dialog;
+     private Disposable download;
+     private Disposable parser;
+@@ -106,6 +111,9 @@ public class OnlineFeedViewActivity extends AppCompatActivity {
+             feedUrl = getIntent().getStringExtra(ARG_FEEDURL);
+         } else if (TextUtils.equals(getIntent().getAction(), Intent.ACTION_SEND)) {
+             feedUrl = getIntent().getStringExtra(Intent.EXTRA_TEXT);
++            if (feedUrl != null) {
++                feedUrl = UrlChecker.extractDeeplink(feedUrl);
++            }
+         } else if (TextUtils.equals(getIntent().getAction(), Intent.ACTION_VIEW)) {
+             feedUrl = getIntent().getDataString();
+         }
+@@ -119,6 +127,9 @@ public class OnlineFeedViewActivity extends AppCompatActivity {
+                 username = savedInstanceState.getString("username");
+                 password = savedInstanceState.getString("password");
+             }
++            if (UrlChecker.isEpisodeDeeplink(feedUrl)) {
++                episodeDeeplink = Uri.parse(feedUrl.trim());
++            }
+             String preparedUrl = UrlChecker.prepareUrl(feedUrl);
+             if (UserPreferences.isParentalControlPasswordSet()
+                     && UserPreferences.isParentalControlRequireSubscribeSet()) {
+@@ -235,6 +246,9 @@ public class OnlineFeedViewActivity extends AppCompatActivity {
+             List<Feed> feeds = DBReader.getFeedList();
+             for (Feed f : feeds) {
+                 if (f.getDownloadUrl().equals(url)) {
++                    if (episodeDeeplink != null) {
++                        findLinkedEpisode(DBReader.getFeed(f.getId(), false, 0, Integer.MAX_VALUE));
++                    }
+                     return f;
+                 }
+             }
+@@ -308,6 +322,9 @@ public class OnlineFeedViewActivity extends AppCompatActivity {
+                 feedFromDb.getPreferences().setPassword(password);
+             }
+             DBWriter.setFeedPreferences(feedFromDb.getPreferences());
++            if (episodeDeeplink != null) {
++                findLinkedEpisode(feedFromDb);
++            }
+             emitter.onSuccess(feed.getId());
+         })
+         .subscribeOn(Schedulers.computation())
+@@ -360,6 +377,21 @@ public class OnlineFeedViewActivity extends AppCompatActivity {
+         }
+     }
+ 
++    /**
++     * Looks for the episode of the link in the feed. Should be called in the background.
++     */
++    private void findLinkedEpisode(@NonNull Feed feed) {
++        Long date = null;
++        try {
++            date = Long.valueOf(episodeDeeplink.getQueryParameter("eDate"));
++        } catch (NumberFormatException e) {
++            Log.d(TAG, "Episode link without valid date");
++        }
++        FeedItem item = EpisodeMatcher.findEpisode(feed.getItems(), episodeDeeplink.getQueryParameter("eGuid"),
++                episodeDeeplink.getQueryParameter("eTitle"), date);
++        linkedEpisodeId = item == null ? 0 : item.getId();
++    }
++
+     private void showFeedFragment(long id) {
+         if (isFeedFoundBySearch) {
+             Toast.makeText(this, R.string.no_feed_url_podcast_found_by_search, Toast.LENGTH_LONG).show();
+@@ -371,12 +403,23 @@ public class OnlineFeedViewActivity extends AppCompatActivity {
+                 .beginTransaction()
+                 .replace(R.id.fragmentContainer, fragment, FeedItemlistFragment.TAG)
+                 .commitAllowingStateLoss();
++        if (linkedEpisodeId != 0) {
++            getSupportFragmentManager()
++                    .beginTransaction()
++                    .replace(R.id.fragmentContainer, ItemPagerFragment.newInstance(linkedEpisodeId), "Items")
++                    .addToBackStack("Items")
++                    .commitAllowingStateLoss();
++        }
+     }
+ 
+     private void openFeed(long feedId) {
+         // feed.getId() is always 0, we have to retrieve the id from the feed list from the database
+         MainActivityStarter mainActivityStarter = new MainActivityStarter(this);
+-        mainActivityStarter.withOpenFeed(feedId);
++        if (linkedEpisodeId != 0) {
++            mainActivityStarter.withOpenEpisode(linkedEpisodeId);
++        } else {
++            mainActivityStarter.withOpenFeed(feedId);
++        }
+         finish();
+         startActivity(mainActivityStarter.getIntent());
+     }
+diff --git a/app/src/main/java/de/danoeh/antennapod/ui/share/ShareDialog.java b/app/src/main/java/de/danoeh/antennapod/ui/share/ShareDialog.java
+index 610732d..2406934 100644
+--- a/app/src/main/java/de/danoeh/antennapod/ui/share/ShareDialog.java
++++ b/app/src/main/java/de/danoeh/antennapod/ui/share/ShareDialog.java
+@@ -61,15 +61,15 @@ public class ShareDialog extends BottomSheetDialogFragment {
+         SharedPreferences prefs = getContext().getSharedPreferences(PREF_NAME, Context.MODE_PRIVATE);
+         viewBinding.sharePositionCheckbox.setChecked(prefs.getBoolean(PREF_SHARE_EPISODE_START_AT, false));
+         viewBinding.socialMessageText.setText(ShareUtils.getSocialFeedItemShareText(
+-                getContext(), item, viewBinding.sharePositionCheckbox.isChecked(), true));
++                item, viewBinding.sharePositionCheckbox.isChecked(), true));
+         viewBinding.sharePositionCheckbox.setOnCheckedChangeListener((buttonView, isChecked) -> {
+             prefs.edit().putBoolean(PREF_SHARE_EPISODE_START_AT, isChecked).apply();
+             viewBinding.socialMessageText.setText(
+-                    ShareUtils.getSocialFeedItemShareText(getContext(), item, isChecked, true));
++                    ShareUtils.getSocialFeedItemShareText(item, isChecked, true));
+         });
+         viewBinding.socialMessageCard.setOnClickListener(v -> {
+             ShareUtils.shareLink(getContext(), ShareUtils.getSocialFeedItemShareText(
+-                    getContext(), item, viewBinding.sharePositionCheckbox.isChecked(), false));
++                    item, viewBinding.sharePositionCheckbox.isChecked(), false));
+             dismiss();
+         });
+ 
+diff --git a/app/src/main/java/de/danoeh/antennapod/ui/share/ShareUtils.java b/app/src/main/java/de/danoeh/antennapod/ui/share/ShareUtils.java
+index e149a49..6806a59 100644
+--- a/app/src/main/java/de/danoeh/antennapod/ui/share/ShareUtils.java
++++ b/app/src/main/java/de/danoeh/antennapod/ui/share/ShareUtils.java
+@@ -9,7 +9,8 @@ import androidx.annotation.NonNull;
+ import androidx.core.app.ShareCompat;
+ import androidx.core.content.FileProvider;
+ 
+-import de.danoeh.antennapod.ui.common.Converter;
++import org.apache.commons.lang3.StringUtils;
++
+ import java.io.File;
+ import java.net.URLEncoder;
+ 
+@@ -48,48 +49,61 @@ public class ShareUtils {
+         return item.getLinkWithFallback() != null;
+     }
+ 
+-    public static String getSocialFeedItemShareText(Context context, FeedItem item,
+-                                                    boolean withPosition, boolean abbreviate) {
+-        String text = item.getFeed().getTitle() + ": ";
+-
+-        if (abbreviate && item.getTitle().length() > ABBREVIATE_MAX_LENGTH) {
+-            text += item.getTitle().substring(0, ABBREVIATE_MAX_LENGTH) + "…";
+-        } else {
+-            text += item.getTitle();
++    /**
++     * Returns the text to share an episode: the titles of the podcast and of the episode, then the link of the episode.
++     *
++     * @param withPosition Whether the link contains the playback position.
++     * @param abbreviate Whether the title of the episode and the link are cut, to display a preview.
++     */
++    public static String getSocialFeedItemShareText(FeedItem item, boolean withPosition, boolean abbreviate) {
++        String title = item.getTitle();
++        String link = getEpisodeDeepLink(item, withPosition);
++        if (abbreviate) {
++            title = abbreviate(title);
++            link = abbreviate(link);
+         }
++        return item.getFeed().getTitle() + ": " + title + "\n\n" + link;
++    }
+ 
+-        if (item.getMedia() != null && withPosition) {
+-            text += "\n" + context.getResources().getString(R.string.share_starting_position_label) + ": ";
+-            text +=  Converter.getDurationStringLong(item.getMedia().getPosition());
++    private static String abbreviate(String text) {
++        if (text != null && text.length() > ABBREVIATE_MAX_LENGTH) {
++            return text.substring(0, ABBREVIATE_MAX_LENGTH) + "…";
+         }
++        return text;
++    }
+ 
+-        if (hasLinkToShare(item)) {
+-            if (!abbreviate) {
+-                text += "\n";
+-            }
+-            text +=  "\n" + context.getResources().getString(R.string.share_dialog_episode_website_label) + ": ";
+-            if (abbreviate && item.getLinkWithFallback().length() > ABBREVIATE_MAX_LENGTH) {
+-                text += item.getLinkWithFallback().substring(0, ABBREVIATE_MAX_LENGTH) + "…";
+-            } else {
+-                text += item.getLinkWithFallback();
+-            }
++    /**
++     * Returns a link that opens the episode in AntennaPod, on any device.
++     */
++    public static String getEpisodeDeepLink(FeedItem item, boolean withPosition) {
++        StringBuilder link = new StringBuilder("https://antennapod.org/deeplink/episode?url=");
++        link.append(encodeHidingUrl(item.getFeed().getDownloadUrl()));
++        if (!StringUtils.isEmpty(item.getFeed().getTitle())) {
++            link.append("&title=").append(URLEncoder.encode(item.getFeed().getTitle()));
+         }
+-
+-        if (item.getMedia() != null && item.getMedia().getDownloadUrl() != null) {
+-            if (!abbreviate) {
+-                text += "\n";
+-            }
+-            text += "\n" + context.getResources().getString(R.string.share_dialog_media_file_label) + ": ";
+-            if (abbreviate && item.getMedia().getDownloadUrl().length() > ABBREVIATE_MAX_LENGTH) {
+-                text += item.getMedia().getDownloadUrl().substring(0, ABBREVIATE_MAX_LENGTH) + "…";
+-            } else {
+-                text += item.getMedia().getDownloadUrl();
+-            }
++        if (!StringUtils.isEmpty(item.getItemIdentifier())) {
++            link.append("&eGuid=").append(encodeHidingUrl(item.getItemIdentifier()));
++        }
++        if (!StringUtils.isEmpty(item.getTitle())) {
++            link.append("&eTitle=").append(URLEncoder.encode(item.getTitle()));
++        }
++        if (item.getPubDate() != null) {
++            link.append("&eDate=").append(item.getPubDate().getTime());
++        }
++        if (item.getMedia() != null && !StringUtils.isEmpty(item.getMedia().getDownloadUrl())) {
++            link.append("&eMedia=").append(encodeHidingUrl(item.getMedia().getDownloadUrl()));
+             if (withPosition) {
+-                text += "#t=" + item.getMedia().getPosition() / 1000;
++                link.append("&eTime=").append(item.getMedia().getPosition() / 1000);
+             }
+         }
+-        return text;
++        return link.toString();
++    }
++
++    /**
++     * Encodes the value so that messaging applications do not detect a URL inside the URL.
++     */
++    private static String encodeHidingUrl(String value) {
++        return URLEncoder.encode(value).replace("htt", "%68%74%74").replace(".", "%2E");
+     }
+ 
+     public static void shareFeedItemFile(Context context, FeedMedia media) {
+diff --git a/app/src/test/java/de/danoeh/antennapod/ui/screen/onlinefeedview/EpisodeDeeplinkTest.java b/app/src/test/java/de/danoeh/antennapod/ui/screen/onlinefeedview/EpisodeDeeplinkTest.java
+new file mode 100644
+index 0000000..6f16efd
+--- /dev/null
++++ b/app/src/test/java/de/danoeh/antennapod/ui/screen/onlinefeedview/EpisodeDeeplinkTest.java
+@@ -0,0 +1,143 @@
++package de.danoeh.antennapod.ui.screen.onlinefeedview;
++
++import android.app.Application;
++import android.content.Context;
++import android.content.Intent;
++import android.content.pm.ResolveInfo;
++import android.net.Uri;
++import androidx.fragment.app.FragmentManager;
++import de.danoeh.antennapod.R;
++import de.danoeh.antennapod.model.feed.Feed;
++import de.danoeh.antennapod.model.feed.FeedItem;
++import de.danoeh.antennapod.storage.database.PodDBAdapter;
++import de.danoeh.antennapod.storage.preferences.UserPreferences;
++import de.danoeh.antennapod.ui.appstartintent.MainActivityStarter;
++import de.danoeh.antennapod.ui.screen.episode.ItemPagerFragment;
++import de.danoeh.antennapod.ui.screen.feed.FeedItemlistFragment;
++import de.danoeh.antennapod.ui.share.ShareUtils;
++import io.reactivex.rxjava3.android.plugins.RxAndroidPlugins;
++import io.reactivex.rxjava3.plugins.RxJavaPlugins;
++import io.reactivex.rxjava3.schedulers.Schedulers;
++import org.junit.After;
++import org.junit.Before;
++import org.junit.Test;
++import org.junit.runner.RunWith;
++import org.robolectric.Robolectric;
++import org.robolectric.RobolectricTestRunner;
++import org.robolectric.RuntimeEnvironment;
++import org.robolectric.Shadows;
++import org.robolectric.android.controller.ActivityController;
++import org.robolectric.annotation.Config;
++
++import java.util.ArrayList;
++import java.util.Date;
++import java.util.List;
++
++import static org.junit.Assert.assertEquals;
++import static org.junit.Assert.assertFalse;
++import static org.junit.Assert.assertTrue;
++
++/**
++ * Tests that {@link OnlineFeedViewActivity} opens the links to episodes.
++ */
++@RunWith(RobolectricTestRunner.class)
++@Config(application = Application.class)
++public class EpisodeDeeplinkTest {
++    private Context context;
++    private Feed feed;
++
++    @Before
++    public void setUp() {
++        context = RuntimeEnvironment.getApplication();
++        RxJavaPlugins.setIoSchedulerHandler(scheduler -> Schedulers.trampoline());
++        RxJavaPlugins.setComputationSchedulerHandler(scheduler -> Schedulers.trampoline());
++        RxAndroidPlugins.setMainThreadSchedulerHandler(scheduler -> Schedulers.trampoline());
++        UserPreferences.init(context);
++        PodDBAdapter.init(context);
++        PodDBAdapter.deleteDatabase();
++
++        feed = new Feed("https://example.org/feed", null, "Podcast");
++        feed.setItems(new ArrayList<>());
++        for (int i = 0; i < 3; i++) {
++            feed.getItems().add(new FeedItem(0, "Episode " + i, "guid" + i, null, new Date(1700000000000L + i),
++                    FeedItem.UNPLAYED, feed));
++        }
++        PodDBAdapter adapter = PodDBAdapter.getInstance();
++        adapter.open();
++        adapter.setCompleteFeed(feed);
++        adapter.close();
++    }
++
++    @After
++    public void tearDown() {
++        PodDBAdapter.tearDownTests();
++        RxJavaPlugins.reset();
++        RxAndroidPlugins.reset();
++    }
++
++    @Test
++    public void openedLinkShowsEpisode() {
++        FeedItem item = feed.getItems().get(1);
++        Intent started = open(new Intent(Intent.ACTION_VIEW, Uri.parse(ShareUtils.getEpisodeDeepLink(item, false))));
++        assertEquals(item.getId(), started.getLongExtra(MainActivityStarter.EXTRA_EPISODE_ID, 0));
++    }
++
++    @Test
++    public void sharedTextShowsEpisode() {
++        FeedItem item = feed.getItems().get(2);
++        Intent started = open(new Intent(Intent.ACTION_SEND)
++                .putExtra(Intent.EXTRA_TEXT, ShareUtils.getSocialFeedItemShareText(item, true, false)));
++        assertEquals(item.getId(), started.getLongExtra(MainActivityStarter.EXTRA_EPISODE_ID, 0));
++    }
++
++    @Test
++    public void unknownEpisodeShowsFeed() {
++        Intent started = open(new Intent(Intent.ACTION_VIEW, Uri.parse(
++                "antennapod-subscribe://episode?url=https%3A%2F%2Fexample.org%2Ffeed&eGuid=unknown&eDate=invalid")));
++        assertFalse(started.hasExtra(MainActivityStarter.EXTRA_EPISODE_ID));
++        assertEquals(feed.getId(), started.getLongExtra(MainActivityStarter.EXTRA_FEED_ID, 0));
++    }
++
++    @Test
++    public void episodeOfFeedNotSubscribedIsShownOverFeed() {
++        feed.setState(Feed.STATE_NOT_SUBSCRIBED);
++        PodDBAdapter adapter = PodDBAdapter.getInstance();
++        adapter.open();
++        adapter.setCompleteFeed(feed);
++        adapter.close();
++        Intent intent = new Intent(Intent.ACTION_VIEW,
++                Uri.parse(ShareUtils.getEpisodeDeepLink(feed.getItems().get(1), false)));
++        try (ActivityController<OnlineFeedViewActivity> controller =
++                     Robolectric.buildActivity(OnlineFeedViewActivity.class, intent)) {
++            controller.create(); // Not started: the web view of the episode cannot be created in unit tests
++            FragmentManager fragments = controller.get().getSupportFragmentManager();
++            fragments.executePendingTransactions();
++            assertTrue(fragments.findFragmentById(R.id.fragmentContainer) instanceof ItemPagerFragment);
++            fragments.popBackStackImmediate();
++            assertTrue(fragments.findFragmentById(R.id.fragmentContainer) instanceof FeedItemlistFragment);
++        }
++    }
++
++    @Test
++    public void applicationHandlesLinks() {
++        assertHandled("https://antennapod.org/deeplink/episode?url=a");
++        assertHandled("http://antennapod.org/deeplink/episode?url=a");
++        assertHandled("https://antennapod.org/deeplink/subscribe?url=a");
++        assertHandled("antennapod-subscribe://episode?url=a");
++    }
++
++    private void assertHandled(String url) {
++        Intent intent = new Intent(Intent.ACTION_VIEW, Uri.parse(url)).addCategory(Intent.CATEGORY_BROWSABLE);
++        List<ResolveInfo> activities = context.getPackageManager().queryIntentActivities(intent, 0);
++        assertTrue(url, activities.stream().anyMatch(
++                info -> info.activityInfo.name.equals(OnlineFeedViewActivity.class.getName())));
++    }
++
++    private Intent open(Intent intent) {
++        try (ActivityController<OnlineFeedViewActivity> controller =
++                     Robolectric.buildActivity(OnlineFeedViewActivity.class, intent)) {
++            controller.create();
++            return Shadows.shadowOf(controller.get()).getNextStartedActivity();
++        }
++    }
++}
+diff --git a/app/src/test/java/de/danoeh/antennapod/ui/screen/onlinefeedview/EpisodeMatcherTest.java b/app/src/test/java/de/danoeh/antennapod/ui/screen/onlinefeedview/EpisodeMatcherTest.java
+new file mode 100644
+index 0000000..c7e5bbb
+--- /dev/null
++++ b/app/src/test/java/de/danoeh/antennapod/ui/screen/onlinefeedview/EpisodeMatcherTest.java
+@@ -0,0 +1,89 @@
++package de.danoeh.antennapod.ui.screen.onlinefeedview;
++
++import de.danoeh.antennapod.model.feed.FeedItem;
++import org.junit.Test;
++
++import java.util.Arrays;
++import java.util.Collections;
++import java.util.Date;
++
++import static org.junit.Assert.assertNull;
++import static org.junit.Assert.assertSame;
++
++/**
++ * Test class for {@link EpisodeMatcher}
++ */
++public class EpisodeMatcherTest {
++    private static final long DATE = 1700000000000L;
++    private static final long HOUR = 3600 * 1000L;
++    private static final long DAY = 24 * HOUR;
++
++    @Test
++    public void identifierWinsOverTitleAndDate() {
++        FeedItem sameTitle = item("a", "Title", DATE);
++        FeedItem sameGuid = item("b", "Other", DATE + 100 * DAY);
++        assertSame(sameGuid, EpisodeMatcher.findEpisode(Arrays.asList(sameTitle, sameGuid), "b", "Title", DATE));
++    }
++
++    @Test
++    public void emptyIdentifierIsIgnored() {
++        FeedItem noGuid = item("", "Other", DATE);
++        FeedItem sameTitle = item(null, "Title", DATE);
++        assertSame(sameTitle, EpisodeMatcher.findEpisode(Arrays.asList(noGuid, sameTitle), "", "Title", DATE));
++        assertSame(sameTitle, EpisodeMatcher.findEpisode(Arrays.asList(noGuid, sameTitle), null, "Title", DATE));
++    }
++
++    @Test
++    public void closestDateWinsWithSameTitle() {
++        FeedItem far = item("a", "Title", DATE - 5 * HOUR);
++        FeedItem close = item("b", "Title", DATE + 2 * HOUR);
++        FeedItem farther = item("c", "Title", DATE + 6 * HOUR);
++        assertSame(close, EpisodeMatcher.findEpisode(Arrays.asList(far, close, farther), "x", "Title", DATE));
++    }
++
++    @Test
++    public void dateIsWithinOneDay() {
++        FeedItem oneDay = item("a", "Title", DATE - DAY);
++        assertSame(oneDay, EpisodeMatcher.findEpisode(Collections.singletonList(oneDay), "x", "Title", DATE));
++        FeedItem more = item("a", "Title", DATE - DAY - 1);
++        assertNull(EpisodeMatcher.findEpisode(Collections.singletonList(more), "x", "Title", DATE));
++    }
++
++    @Test
++    public void unknownDateIsNoDifference() {
++        FeedItem dated = item("a", "Title", DATE + HOUR);
++        FeedItem undated = item("b", "Title", null);
++        assertSame(undated, EpisodeMatcher.findEpisode(Arrays.asList(dated, undated), null, "Title", DATE));
++        assertSame(dated, EpisodeMatcher.findEpisode(Arrays.asList(dated, undated), null, "Title", null));
++    }
++
++    @Test
++    public void firstEpisodeWinsTie() {
++        FeedItem first = item("a", "Title", DATE + HOUR);
++        FeedItem second = item("b", "Title", DATE - HOUR);
++        assertSame(first, EpisodeMatcher.findEpisode(Arrays.asList(first, second), null, "Title", DATE));
++    }
++
++    @Test
++    public void titlesAreCanonicalized() {
++        FeedItem item = item("a", " “Title” — 1", DATE);
++        assertSame(item, EpisodeMatcher.findEpisode(Collections.singletonList(item), null, "\"Title\" - 1", DATE));
++    }
++
++    @Test
++    public void nothingFound() {
++        FeedItem untitled = item("a", null, DATE);
++        assertNull(EpisodeMatcher.findEpisode(Collections.singletonList(untitled), "x", null, DATE));
++        assertNull(EpisodeMatcher.findEpisode(Collections.singletonList(untitled), "x", "", DATE));
++        assertNull(EpisodeMatcher.findEpisode(Collections.singletonList(untitled), null, "Title", null));
++        assertNull(EpisodeMatcher.findEpisode(Collections.emptyList(), "a", "Title", DATE));
++    }
++
++    private static FeedItem item(String guid, String title, Long date) {
++        FeedItem item = new FeedItem();
++        item.setItemIdentifier(guid);
++        item.setTitle(title);
++        item.setPubDate(date == null ? null : new Date(date));
++        return item;
++    }
++}
+diff --git a/app/src/test/java/de/danoeh/antennapod/ui/share/ShareUtilsTest.java b/app/src/test/java/de/danoeh/antennapod/ui/share/ShareUtilsTest.java
+new file mode 100644
+index 0000000..dcacce1
+--- /dev/null
++++ b/app/src/test/java/de/danoeh/antennapod/ui/share/ShareUtilsTest.java
+@@ -0,0 +1,91 @@
++package de.danoeh.antennapod.ui.share;
++
++import android.net.Uri;
++import de.danoeh.antennapod.model.feed.Feed;
++import de.danoeh.antennapod.model.feed.FeedItem;
++import de.danoeh.antennapod.model.feed.FeedMedia;
++import de.danoeh.antennapod.net.common.UrlChecker;
++import org.junit.Before;
++import org.junit.Test;
++import org.junit.runner.RunWith;
++import org.robolectric.RobolectricTestRunner;
++
++import java.util.Date;
++
++import static org.junit.Assert.assertEquals;
++import static org.junit.Assert.assertFalse;
++import static org.junit.Assert.assertTrue;
++
++/**
++ * Test class for {@link ShareUtils}
++ */
++@RunWith(RobolectricTestRunner.class)
++public class ShareUtilsTest {
++    private static final String LINK = "https://antennapod.org/deeplink/episode?url=%68%74%74ps%3A%2F%2Fexample%2Eorg%2Ffeed"
++            + "&title=Tea+%26+Talk&eGuid=%68%74%74p%3A%2F%2Fexample%2Eorg%2F%3Fp%3D1&eTitle=No.+1%3A+%C3%89t%C3%A9"
++            + "&eDate=1700000000000&eMedia=%68%74%74ps%3A%2F%2Fexample%2Eorg%2F1%2Emp3";
++    private FeedItem item;
++
++    @Before
++    public void setUp() {
++        Feed feed = new Feed("https://example.org/feed", null, "Tea & Talk");
++        item = new FeedItem(0, "No. 1: Été", "http://example.org/?p=1", "https://example.org/web",
++                new Date(1700000000000L), FeedItem.UNPLAYED, feed);
++        item.setMedia(new FeedMedia(item, "https://example.org/1.mp3", 1, "audio/mpeg"));
++        item.getMedia().setPosition(83999);
++    }
++
++    @Test
++    public void linkContainsAllKnownValues() {
++        assertEquals(LINK, ShareUtils.getEpisodeDeepLink(item, false));
++        assertEquals(LINK + "&eTime=83", ShareUtils.getEpisodeDeepLink(item, true));
++    }
++
++    @Test
++    public void linkSkipsUnknownValues() {
++        FeedItem unknown = new FeedItem();
++        unknown.setFeed(new Feed("https://example.org/feed", null));
++        assertEquals("https://antennapod.org/deeplink/episode?url=%68%74%74ps%3A%2F%2Fexample%2Eorg%2Ffeed",
++                ShareUtils.getEpisodeDeepLink(unknown, true));
++    }
++
++    @Test
++    public void linkHasNoPositionWithoutMediaUrl() {
++        item.setMedia(new FeedMedia(item, null, 1, "audio/mpeg"));
++        String link = ShareUtils.getEpisodeDeepLink(item, true);
++        assertFalse(link.contains("eMedia"));
++        assertFalse(link.contains("eTime"));
++    }
++
++    @Test
++    public void linkCanBeReadAgain() {
++        String feedUrl = "https://example.org/my%20feed?token=a%2Bb+c&x=100%25";
++        item.getFeed().setDownloadUrl(feedUrl);
++        String link = UrlChecker.extractDeeplink(ShareUtils.getSocialFeedItemShareText(item, true, false));
++        assertEquals(ShareUtils.getEpisodeDeepLink(item, true), link);
++        assertTrue(UrlChecker.isEpisodeDeeplink(link));
++        assertEquals(feedUrl, UrlChecker.prepareUrl(link));
++        Uri uri = Uri.parse(link);
++        assertEquals(item.getFeed().getTitle(), uri.getQueryParameter("title"));
++        assertEquals(item.getItemIdentifier(), uri.getQueryParameter("eGuid"));
++        assertEquals(item.getTitle(), uri.getQueryParameter("eTitle"));
++        assertEquals("1700000000000", uri.getQueryParameter("eDate"));
++        assertEquals(item.getMedia().getDownloadUrl(), uri.getQueryParameter("eMedia"));
++        assertEquals("83", uri.getQueryParameter("eTime"));
++    }
++
++    @Test
++    public void shareTextHasTitlesAndLink() {
++        assertEquals("Tea & Talk: No. 1: Été\n\n" + LINK,
++                ShareUtils.getSocialFeedItemShareText(item, false, false));
++        assertEquals("Tea & Talk: No. 1: Été\n\n" + LINK + "&eTime=83",
++                ShareUtils.getSocialFeedItemShareText(item, true, false));
++    }
++
++    @Test
++    public void abbreviatedShareTextIsCut() {
++        item.setTitle("a".repeat(51));
++        assertEquals("Tea & Talk: " + "a".repeat(50) + "…\n\n" + LINK.substring(0, 50) + "…",
++                ShareUtils.getSocialFeedItemShareText(item, true, true));
++    }
++}
+diff --git a/net/common/jeka.project.deps b/net/common/jeka.project.deps
+index 3c31396..2096a8f 100644
+--- a/net/common/jeka.project.deps
++++ b/net/common/jeka.project.deps
+@@ -2,8 +2,8 @@
+ ../../model
+ ../../net/ssl
+ ../../storage/preferences
+-com.squareup.okhttp3:okhttp:4.12.0
+-com.squareup.okhttp3:okhttp-urlconnection:4.12.0
++com.squareup.okhttp3:okhttp:5.4.0
++com.squareup.okhttp3:okhttp-urlconnection:5.4.0
+ 
+ [test]
+ # Runs the JUnit 4 tests on the JUnit Platform of JeKa
+diff --git a/net/common/src/main/java/de/danoeh/antennapod/net/common/RedirectChecker.java b/net/common/src/main/java/de/danoeh/antennapod/net/common/RedirectChecker.java
+index 50f59b9..495b318 100644
+--- a/net/common/src/main/java/de/danoeh/antennapod/net/common/RedirectChecker.java
++++ b/net/common/src/main/java/de/danoeh/antennapod/net/common/RedirectChecker.java
+@@ -6,7 +6,6 @@ import androidx.annotation.NonNull;
+ import androidx.annotation.Nullable;
+ import okhttp3.Request;
+ import okhttp3.Response;
+-import okhttp3.internal.http.StatusLine;
+ 
+ import java.io.IOException;
+ import java.net.HttpURLConnection;
+@@ -15,6 +14,7 @@ import java.util.Collections;
+ 
+ public abstract class RedirectChecker {
+     private static final String TAG = "RedirectChecker";
++    private static final int HTTP_PERM_REDIRECT = 308;
+ 
+     @Nullable
+     public static String getNewUrlIfPermanentRedirect(Response response) {
+@@ -31,7 +31,7 @@ public abstract class RedirectChecker {
+         int firstCode = responses.get(0).code();
+         String firstUrl = responses.get(0).request().url().toString();
+         String secondUrl = responses.get(1).request().url().toString();
+-        if (firstCode == HttpURLConnection.HTTP_MOVED_PERM || firstCode == StatusLine.HTTP_PERM_REDIRECT) {
++        if (firstCode == HttpURLConnection.HTTP_MOVED_PERM || firstCode == HTTP_PERM_REDIRECT) {
+             Log.d(TAG, "Detected permanent redirect from " + firstUrl + " to " + secondUrl);
+             return secondUrl;
+         } else if (secondUrl.equals(firstUrl.replace("http://", "https://"))) {
+diff --git a/net/common/src/main/java/de/danoeh/antennapod/net/common/UrlChecker.java b/net/common/src/main/java/de/danoeh/antennapod/net/common/UrlChecker.java
+index cfe820c..daba874 100644
+--- a/net/common/src/main/java/de/danoeh/antennapod/net/common/UrlChecker.java
++++ b/net/common/src/main/java/de/danoeh/antennapod/net/common/UrlChecker.java
+@@ -12,6 +12,8 @@ import java.net.URLDecoder;
+ import java.util.ArrayList;
+ import java.util.List;
+ import java.util.Locale;
++import java.util.regex.Matcher;
++import java.util.regex.Pattern;
+ 
+ /**
+  * Provides methods for checking and editing a URL.
+@@ -31,6 +33,13 @@ public final class UrlChecker {
+ 
+     private static final String AP_SUBSCRIBE = "antennapod-subscribe://";
+     private static final String AP_SUBSCRIBE_DEEPLINK = "antennapod.org/deeplink/subscribe";
++    private static final Pattern EPISODE_DEEPLINK = Pattern.compile(
++            "(https?://)?(www\\.)?antennapod\\.org/deeplink/episode/?([?#].*)?|antennapod-subscribe://episode/?\\?.*",
++            Pattern.CASE_INSENSITIVE | Pattern.DOTALL);
++    // Without the punctuation that follows the link in a sentence, and not inside another URL
++    private static final Pattern DEEPLINK_IN_TEXT = Pattern.compile(
++            "(?<![\\w.%=&/-])(https?://)?(www\\.)?antennapod\\.org/deeplink/[^\\s<>\"]*[^\\s<>\"'.,;:!?)\\]}]",
++            Pattern.CASE_INSENSITIVE);
+ 
+     public static boolean isValidUrl(String url) {
+         String lowerCaseUrl = url.toLowerCase(Locale.ROOT);
+@@ -71,6 +80,9 @@ public final class UrlChecker {
+         } else if (lowerCaseUrl.startsWith("itpc")) {
+             Log.d(TAG, "Replacing itpc:// with http://");
+             return prepareUrl(url.substring("itpc://".length()));
++        } else if (isEpisodeDeeplink(url) && !isDeeplinkWithoutUrl(url)) {
++            Log.d(TAG, "Extracting feed from episode link");
++            return prepareUrl(Uri.parse(url).getQueryParameter("url"));
+         } else if (lowerCaseUrl.startsWith(AP_SUBSCRIBE)) {
+             Log.d(TAG, "Removing antennapod-subscribe://");
+             return prepareUrl(url.substring(AP_SUBSCRIBE.length()));
+@@ -93,10 +105,27 @@ public final class UrlChecker {
+     }
+ 
+     public static boolean isDeeplinkWithoutUrl(String url) {
+-        return url.toLowerCase(Locale.ROOT).contains(AP_SUBSCRIBE_DEEPLINK)
++        return (url.toLowerCase(Locale.ROOT).contains(AP_SUBSCRIBE_DEEPLINK) || isEpisodeDeeplink(url))
+                 && Uri.parse(url).getQueryParameter("url") == null;
+     }
+ 
++    /**
++     * Checks if the URL is a link to an episode, as created when sharing an episode.
++     */
++    public static boolean isEpisodeDeeplink(String url) {
++        return EPISODE_DEEPLINK.matcher(url.trim()).matches();
++    }
++
++    /**
++     * Finds the first AntennaPod link in a text shared with the app.
++     *
++     * @return The link, or the text itself if it does not contain any.
++     */
++    public static String extractDeeplink(String text) {
++        Matcher matcher = DEEPLINK_IN_TEXT.matcher(text);
++        return matcher.find() ? matcher.group() : text;
++    }
++
+     /**
+      * Checks if URL is valid and modifies it if necessary.
+      * This method also handles protocol relative URLs.
+diff --git a/net/common/src/test/java/de/danoeh/antennapod/net/common/UrlCheckerTest.java b/net/common/src/test/java/de/danoeh/antennapod/net/common/UrlCheckerTest.java
+index 28eef0f..10b9a86 100644
+--- a/net/common/src/test/java/de/danoeh/antennapod/net/common/UrlCheckerTest.java
++++ b/net/common/src/test/java/de/danoeh/antennapod/net/common/UrlCheckerTest.java
+@@ -215,6 +215,62 @@ public class UrlCheckerTest {
+                 + URLEncoder.encode(feed) + "&title=a"));
+     }
+ 
++    @Test
++    public void testIsEpisodeDeeplink() {
++        assertTrue(UrlChecker.isEpisodeDeeplink("https://antennapod.org/deeplink/episode?url=example.org"));
++        assertTrue(UrlChecker.isEpisodeDeeplink("http://www.antennapod.org/deeplink/episode/?url=example.org"));
++        assertTrue(UrlChecker.isEpisodeDeeplink("HTTPS://AntennaPod.org/deeplink/episode?eTitle=a"));
++        assertTrue(UrlChecker.isEpisodeDeeplink("antennapod-subscribe://episode?url=example.org"));
++        assertTrue(UrlChecker.isEpisodeDeeplink("antennapod-subscribe://episode/?url=example.org"));
++
++        assertFalse(UrlChecker.isEpisodeDeeplink("antennapod-subscribe://episodes.example.org/feed"));
++        assertFalse(UrlChecker.isEpisodeDeeplink("antennapod-subscribe://episode.example.org/feed?url=a"));
++        assertFalse(UrlChecker.isEpisodeDeeplink("https://antennapod.org/deeplink/subscribe?url=example.org"));
++        assertFalse(UrlChecker.isEpisodeDeeplink("https://antennapod.org/deeplink/episodes?url=example.org"));
++        assertFalse(UrlChecker.isEpisodeDeeplink("https://example.org/?a=antennapod.org/deeplink/episode?url=b"));
++    }
++
++    @Test
++    public void testEpisodeDeeplinkFeedUrl() throws UnsupportedEncodingException {
++        final String feed = "https://example.org/my%20feed?token=a%2Bb+c";
++        final String query = "?url=" + URLEncoder.encode(feed, "UTF-8") + "&eTitle=a";
++        assertEquals(feed, UrlChecker.prepareUrl("https://antennapod.org/deeplink/episode" + query));
++        assertEquals(feed, UrlChecker.prepareUrl("https://www.antennapod.org/deeplink/episode/" + query));
++        assertEquals(feed, UrlChecker.prepareUrl("antennapod-subscribe://episode" + query));
++        assertEquals("http://example.org/feed",
++                UrlChecker.prepareUrl("https://antennapod.org/deeplink/episode?eGuid=1&url=example.org/feed"));
++        assertEquals("http://episodes.example.org/feed",
++                UrlChecker.prepareUrl("antennapod-subscribe://episodes.example.org/feed"));
++    }
++
++    @Test
++    public void testDeeplinkWithoutUrl() {
++        assertTrue(UrlChecker.isDeeplinkWithoutUrl("https://antennapod.org/deeplink/episode"));
++        assertTrue(UrlChecker.isDeeplinkWithoutUrl("https://antennapod.org/deeplink/episode?eTitle=a"));
++        assertTrue(UrlChecker.isDeeplinkWithoutUrl("antennapod-subscribe://episode?eTitle=a"));
++        assertTrue(UrlChecker.isDeeplinkWithoutUrl("https://antennapod.org/deeplink/subscribe?title=a"));
++        assertFalse(UrlChecker.isDeeplinkWithoutUrl("https://antennapod.org/deeplink/episode?url=a"));
++        assertFalse(UrlChecker.isDeeplinkWithoutUrl("antennapod-subscribe://episode?url=a"));
++        assertFalse(UrlChecker.isDeeplinkWithoutUrl("antennapod-subscribe://episodes.example.org/feed"));
++    }
++
++    @Test
++    public void testExtractDeeplink() {
++        final String link = "https://antennapod.org/deeplink/episode?url=example%2Eorg&eTitle=a";
++        assertEquals(link, UrlChecker.extractDeeplink(link));
++        assertEquals(link, UrlChecker.extractDeeplink("Podcast: Episode\n\n" + link));
++        assertEquals(link, UrlChecker.extractDeeplink("See https://example.org, " + link + " and " + link + "b"));
++        assertEquals(link, UrlChecker.extractDeeplink("Listen to this (" + link + ")."));
++        assertEquals("http://www.antennapod.org/deeplink/subscribe?url=a",
++                UrlChecker.extractDeeplink("Podcast http://www.antennapod.org/deeplink/subscribe?url=a\n"));
++        assertEquals("antennapod.org/deeplink/episode?url=a",
++                UrlChecker.extractDeeplink("On antennapod.org/deeplink/episode?url=a"));
++
++        assertEquals("https://example.org/feed", UrlChecker.extractDeeplink("https://example.org/feed"));
++        assertEquals("About https://antennapod.org/", UrlChecker.extractDeeplink("About https://antennapod.org/"));
++        assertEquals("", UrlChecker.extractDeeplink(""));
++    }
++
+     @Test
+     public void testProtocolRelativeUrlIsAbsolute() {
+         final String in = "https://example.com";
+diff --git a/net/discovery/jeka.project.deps b/net/discovery/jeka.project.deps
+index e6062f3..269bb58 100644
+--- a/net/discovery/jeka.project.deps
++++ b/net/discovery/jeka.project.deps
+@@ -5,5 +5,5 @@
+ ../../ui/i18n
+ io.reactivex.rxjava3:rxandroid:3.0.2
+ io.reactivex.rxjava3:rxjava:3.1.12
+-com.squareup.okhttp3:okhttp:4.12.0
++com.squareup.okhttp3:okhttp:5.4.0
+ 
+diff --git a/net/download/service/jeka.project.deps b/net/download/service/jeka.project.deps
+index e50ed1c..519f723 100644
+--- a/net/download/service/jeka.project.deps
++++ b/net/download/service/jeka.project.deps
+@@ -16,8 +16,8 @@ androidx.core:core:1.18.0
+ androidx.documentfile:documentfile:1.1.0
+ androidx.work:work-runtime:2.11.2
+ com.google.android.material:material:1.14.0
+-com.squareup.okhttp3:okhttp:4.12.0
+-com.squareup.okhttp3:okhttp-urlconnection:4.12.0
++com.squareup.okhttp3:okhttp:5.4.0
++com.squareup.okhttp3:okhttp-urlconnection:5.4.0
+ commons-io:commons-io:2.5
+ org.apache.commons:commons-lang3:3.22.0
+ org.greenrobot:eventbus:3.3.1
+diff --git a/net/download/service/src/test/java/de/danoeh/antennapod/net/download/service/episode/autodownload/AutomaticDownloadAlgorithmTest.java b/net/download/service/src/test/java/de/danoeh/antennapod/net/download/service/episode/autodownload/AutomaticDownloadAlgorithmTest.java
+new file mode 100644
+index 0000000..ee33bf0
+--- /dev/null
++++ b/net/download/service/src/test/java/de/danoeh/antennapod/net/download/service/episode/autodownload/AutomaticDownloadAlgorithmTest.java
+@@ -0,0 +1,143 @@
++package de.danoeh.antennapod.net.download.service.episode.autodownload;
++
++import android.content.Context;
++import android.content.Intent;
++import android.os.BatteryManager;
++import androidx.preference.PreferenceManager;
++import androidx.test.platform.app.InstrumentationRegistry;
++
++import java.util.ArrayList;
++import java.util.Arrays;
++import java.util.List;
++
++import de.danoeh.antennapod.model.feed.Feed;
++import de.danoeh.antennapod.model.feed.FeedItem;
++import de.danoeh.antennapod.model.feed.FeedPreferences;
++import de.danoeh.antennapod.model.feed.VolumeAdaptionSetting;
++import de.danoeh.antennapod.net.common.NetworkUtils;
++import de.danoeh.antennapod.net.download.serviceinterface.DownloadServiceInterface;
++import de.danoeh.antennapod.net.download.serviceinterface.DownloadServiceInterfaceStub;
++import de.danoeh.antennapod.storage.database.PodDBAdapter;
++import de.danoeh.antennapod.storage.preferences.UserPreferences;
++
++import org.junit.After;
++import org.junit.Before;
++import org.junit.Test;
++import org.junit.runner.RunWith;
++import org.robolectric.RobolectricTestRunner;
++
++import static org.junit.Assert.assertEquals;
++
++/**
++ * Tests which episodes {@link AutomaticDownloadAlgorithm} downloads, and in which order.
++ */
++@RunWith(RobolectricTestRunner.class)
++public class AutomaticDownloadAlgorithmTest {
++    private Context context;
++    private final List<Long> downloads = new ArrayList<>();
++    /** The episodes of a feed with automatic download, from the oldest to the newest. */
++    private List<FeedItem> episodes;
++    /** The episodes of a feed without automatic download, from the oldest to the newest. */
++    private List<FeedItem> otherEpisodes;
++
++    @Before
++    @SuppressWarnings("deprecation")
++    public void setUp() {
++        context = InstrumentationRegistry.getInstrumentation().getTargetContext();
++        UserPreferences.init(context);
++        NetworkUtils.init(context);
++        UserPreferences.setAllowMobileAutoDownload(true);
++        UserPreferences.setEpisodeCleanupValue(UserPreferences.EPISODE_CLEANUP_NULL);
++        PreferenceManager.getDefaultSharedPreferences(context).edit()
++                .putBoolean(UserPreferences.PREF_AUTODL_QUEUE, true)
++                .commit();
++        setEpisodeCacheSize(UserPreferences.EPISODE_CACHE_SIZE_UNLIMITED);
++        context.sendStickyBroadcast(new Intent(Intent.ACTION_BATTERY_CHANGED)
++                .putExtra(BatteryManager.EXTRA_STATUS, BatteryManager.BATTERY_STATUS_FULL));
++        DownloadServiceInterface.setImpl(new DownloadServiceInterfaceStub() {
++            @Override
++            public void download(Context context, FeedItem item) {
++                downloads.add(item.getId());
++            }
++        });
++
++        PodDBAdapter.init(context);
++        PodDBAdapter.deleteDatabase();
++        List<Feed> feeds = DbTestUtils.saveFeedlist(2, 5, true);
++        setAutoDownload(feeds.get(0), FeedPreferences.AutoDownloadSetting.ENABLED);
++        setAutoDownload(feeds.get(1), FeedPreferences.AutoDownloadSetting.DISABLED);
++        episodes = feeds.get(0).getItems();
++        otherEpisodes = feeds.get(1).getItems();
++    }
++
++    @After
++    public void tearDown() {
++        DownloadServiceInterface.setImpl(null);
++        PodDBAdapter.tearDownTests();
++    }
++
++    @Test
++    public void downloadsInboxFromNewestToOldestThenQueueInOrder() {
++        episodes.get(0).setNew();
++        episodes.get(2).setNew();
++        save(Arrays.asList(otherEpisodes.get(1), episodes.get(4), otherEpisodes.get(3), episodes.get(1)));
++
++        assertDownloads(episodes.get(2), episodes.get(0),
++                otherEpisodes.get(1), episodes.get(4), otherEpisodes.get(3), episodes.get(1));
++    }
++
++    @Test
++    public void downloadsNextEpisodeOfQueueWhenOnePlaceIsFree() {
++        setEpisodeCacheSize(2);
++        episodes.get(3).getMedia().setDownloaded(true, System.currentTimeMillis());
++        save(Arrays.asList(episodes.get(3), episodes.get(1), episodes.get(4), episodes.get(0)));
++
++        assertDownloads(episodes.get(1));
++    }
++
++    @Test
++    public void downloadsInboxBeforeQueueWhenOnePlaceIsFree() {
++        setEpisodeCacheSize(1);
++        episodes.get(0).setNew();
++        save(Arrays.asList(episodes.get(1), episodes.get(4)));
++
++        assertDownloads(episodes.get(0));
++    }
++
++    @Test
++    public void newEpisodeDownloadedOnlyBecauseOfQueueKeepsItsPlaceInQueue() {
++        episodes.get(0).setNew();
++        otherEpisodes.get(4).setNew();
++        save(Arrays.asList(episodes.get(1), otherEpisodes.get(4), episodes.get(0)));
++
++        assertDownloads(episodes.get(0), episodes.get(1), otherEpisodes.get(4));
++    }
++
++    private void assertDownloads(FeedItem... expected) {
++        new AutomaticDownloadAlgorithm().autoDownloadUndownloadedItems(context).run();
++        List<Long> expectedIds = new ArrayList<>();
++        for (FeedItem item : expected) {
++            expectedIds.add(item.getId());
++        }
++        assertEquals(expectedIds, downloads);
++    }
++
++    private void save(List<FeedItem> queue) {
++        PodDBAdapter adapter = PodDBAdapter.getInstance();
++        adapter.open();
++        adapter.setCompleteFeed(episodes.get(0).getFeed(), otherEpisodes.get(0).getFeed());
++        adapter.setQueue(queue);
++        adapter.close();
++    }
++
++    private void setEpisodeCacheSize(int size) {
++        PreferenceManager.getDefaultSharedPreferences(context).edit()
++                .putString(UserPreferences.PREF_EPISODE_CACHE_SIZE, Integer.toString(size))
++                .commit();
++    }
++
++    private static void setAutoDownload(Feed feed, FeedPreferences.AutoDownloadSetting setting) {
++        feed.setPreferences(new FeedPreferences(feed.getId(), setting, FeedPreferences.AutoDeleteAction.GLOBAL,
++                VolumeAdaptionSetting.OFF, FeedPreferences.NewEpisodesAction.GLOBAL, null, null));
++    }
++}
+diff --git a/net/ssl/jeka.project.deps b/net/ssl/jeka.project.deps
+index 4edfe2a..95106a8 100644
+--- a/net/ssl/jeka.project.deps
++++ b/net/ssl/jeka.project.deps
+@@ -1,5 +1,5 @@
+ [compile]
+ androidx.appcompat:appcompat:1.8.0
+-com.squareup.okhttp3:okhttp:4.12.0
++com.squareup.okhttp3:okhttp:5.4.0
+ org.conscrypt:conscrypt-android:2.9.0
+ 
+diff --git a/net/sync/gpoddernet/jeka.project.deps b/net/sync/gpoddernet/jeka.project.deps
+index 36306c3..f18d903 100644
+--- a/net/sync/gpoddernet/jeka.project.deps
++++ b/net/sync/gpoddernet/jeka.project.deps
+@@ -1,7 +1,7 @@
+ [compile]
+ ../../../net/sync/service-interface
+ androidx.appcompat:appcompat:1.8.0
+-com.squareup.okhttp3:okhttp:4.12.0
++com.squareup.okhttp3:okhttp:5.4.0
+ org.apache.commons:commons-lang3:3.22.0
+ commons-io:commons-io:2.5
+ io.reactivex.rxjava3:rxandroid:3.0.2
+diff --git a/net/sync/service/jeka.project.deps b/net/sync/service/jeka.project.deps
+index 9813346..e620262 100644
+--- a/net/sync/service/jeka.project.deps
++++ b/net/sync/service/jeka.project.deps
+@@ -13,7 +13,7 @@ androidx.core:core:1.18.0
+ androidx.work:work-runtime:2.11.2
+ org.greenrobot:eventbus:3.3.1
+ org.apache.commons:commons-lang3:3.22.0
+-com.squareup.okhttp3:okhttp:4.12.0
++com.squareup.okhttp3:okhttp:5.4.0
+ io.reactivex.rxjava3:rxandroid:3.0.2
+ io.reactivex.rxjava3:rxjava:3.1.12
+ com.google.guava:guava:31.0.1-android
+diff --git a/parser/feed/src/main/java/de/danoeh/antennapod/parser/feed/util/DateUtils.java b/parser/feed/src/main/java/de/danoeh/antennapod/parser/feed/util/DateUtils.java
+index 331741b..af34c44 100644
+--- a/parser/feed/src/main/java/de/danoeh/antennapod/parser/feed/util/DateUtils.java
++++ b/parser/feed/src/main/java/de/danoeh/antennapod/parser/feed/util/DateUtils.java
+@@ -9,12 +9,16 @@ import java.text.SimpleDateFormat;
+ import java.util.Date;
+ import java.util.Locale;
+ import java.util.TimeZone;
++import java.util.regex.Pattern;
+ 
+ /**
+  * Parses several date formats.
+  */
+ public abstract class DateUtils {
+     private static final TimeZone TIME_ZONE_GMT = TimeZone.getTimeZone("GMT");
++    // "UT" and the military zones of RFC 822. RFC 2822 says to treat the latter as "-0000". "J" is not a zone.
++    private static final Pattern OBSOLETE_UTC_ZONE =
++            Pattern.compile("(?<=\\d)\\s*(UT|[A-IK-Z])\\s*$", Pattern.CASE_INSENSITIVE);
+     private static final ThreadLocal<SimpleDateFormat> RFC822_DATE_FORMAT = new ThreadLocal<>() {
+         @Override
+         protected SimpleDateFormat initialValue() {
+@@ -28,12 +32,13 @@ public abstract class DateUtils {
+         if (input == null) {
+             throw new IllegalArgumentException("Date must not be null");
+         }
++        String date = OBSOLETE_UTC_ZONE.matcher(input).replaceFirst(" +0000");
+         try {
+-            return RFC822_DATE_FORMAT.get().parse(input);
++            return RFC822_DATE_FORMAT.get().parse(date);
+         } catch (ParseException ignored) {
+             // Feed not following the specification? Now start all our expensive workarounds.
+         }
+-        String date = input.trim().replace('/', '-').replaceAll("( ){2,}+", " ");
++        date = date.trim().replace('/', '-').replaceAll("( ){2,}+", " ");
+ 
+         // remove colon from timezone to avoid differences between Android and Java SimpleDateFormat
+         date = date.replaceAll("([+-]\\d\\d):(\\d\\d)$", "$1$2");
+diff --git a/parser/feed/src/test/java/de/danoeh/antennapod/parser/feed/element/util/DateUtilsTest.java b/parser/feed/src/test/java/de/danoeh/antennapod/parser/feed/element/util/DateUtilsTest.java
+index 874a47c..0d6bdfe 100644
+--- a/parser/feed/src/test/java/de/danoeh/antennapod/parser/feed/element/util/DateUtilsTest.java
++++ b/parser/feed/src/test/java/de/danoeh/antennapod/parser/feed/element/util/DateUtilsTest.java
+@@ -9,6 +9,7 @@ import java.util.GregorianCalendar;
+ import java.util.TimeZone;
+ 
+ import static org.junit.Assert.assertEquals;
++import static org.junit.Assert.assertNull;
+ 
+ /**
+  * Unit test for {@link DateUtils}.
+@@ -181,4 +182,46 @@ public class DateUtilsTest {
+         final Date actual = DateUtils.parse("Sun 01 Mar 2015 01:00:00 GMT-0400 (EDT)");
+         assertEquals(expected, actual);
+     }
++
++    @Test
++    public void testParseDateWithUniversalTimezone() {
++        final Date expected = utcDate(2026, Calendar.DECEMBER, 17, 0, 41, 0);
++        assertEquals(expected, DateUtils.parse("Thu, 17 Dec 2026 00:41:00 UT"));
++        assertEquals(expected, DateUtils.parse("Thu, 17 Dec 2026 00:41 UT"));
++        assertEquals(expected, DateUtils.parse("17 Dec 2026 00:41:00 UT"));
++        assertEquals(expected, DateUtils.parse("17 Dec 26 00:41:00 UT"));
++        assertEquals(expected, DateUtils.parse("Thursday, 17 December 2026 00:41:00 UT"));
++        assertEquals(expected, DateUtils.parse(" Thu,  17 Dec 2026 00:41:00  UT\n"));
++        assertEquals(expected, DateUtils.parse("Thu, 17 Dec 2026 00:41:00 UTC"));
++    }
++
++    @Test
++    public void testParseDateWithMilitaryTimezones() {
++        final Date expected = utcDate(2026, Calendar.DECEMBER, 17, 0, 41, 0);
++        for (char zone : "ABCDEFGHIKLMNOPQRSTUVWXYZ".toCharArray()) {
++            assertEquals("Zone " + zone, expected, DateUtils.parse("Thu, 17 Dec 2026 00:41:00 " + zone));
++            assertEquals("Zone " + zone, expected, DateUtils.parse("Thu, 17 Dec 2026 00:41 " + zone));
++            assertEquals("Zone " + zone, expected, DateUtils.parse("17 Dec 26 00:41:00 " + zone));
++        }
++    }
++
++    @Test
++    public void testParseDateWithUnassignedMilitaryTimezone() {
++        assertNull(DateUtils.parse("Thu, 17 Dec 2026 00:41:00 J"));
++    }
++
++    @Test
++    public void testParseIsoDateWithZuluTimezone() {
++        final Date expected = utcDate(2026, Calendar.DECEMBER, 17, 0, 41, 0);
++        assertEquals(expected, DateUtils.parse("2026-12-17T00:41:00Z"));
++        assertEquals(new Date(expected.getTime() + 500), DateUtils.parse("2026-12-17T00:41:00.5Z"));
++        assertEquals(new Date(expected.getTime() + 963), DateUtils.parse("2026-12-17T00:41:00.963870Z"));
++        assertEquals(utcDate(2026, Calendar.DECEMBER, 17, 0, 0, 0), DateUtils.parse("2026-12-17Z"));
++    }
++
++    private static Date utcDate(int year, int month, int day, int hour, int minute, int second) {
++        final GregorianCalendar calendar = new GregorianCalendar(year, month, day, hour, minute, second);
++        calendar.setTimeZone(TimeZone.getTimeZone("UTC"));
++        return calendar.getTime();
++    }
+ }
+diff --git a/playback/service/src/main/java/de/danoeh/antennapod/playback/service/internal/ClockSleepTimer.java b/playback/service/src/main/java/de/danoeh/antennapod/playback/service/internal/ClockSleepTimer.java
+index 8eb87f3..20df09e 100644
+--- a/playback/service/src/main/java/de/danoeh/antennapod/playback/service/internal/ClockSleepTimer.java
++++ b/playback/service/src/main/java/de/danoeh/antennapod/playback/service/internal/ClockSleepTimer.java
+@@ -117,11 +117,15 @@ public class ClockSleepTimer implements SleepTimer {
+         timeLeft = 0;
+         EventBus.getDefault().unregister(this);
+ 
++        stopListeningForShakes();
++        EventBus.getDefault().postSticky(SleepTimerUpdatedEvent.cancelled());
++    }
++
++    private void stopListeningForShakes() {
+         if (shakeListener != null) {
+             shakeListener.pause();
++            shakeListener = null;
+         }
+-        shakeListener = null;
+-        EventBus.getDefault().postSticky(SleepTimerUpdatedEvent.cancelled());
+     }
+ 
+     protected Context getContext() {
+@@ -137,6 +141,7 @@ public class ClockSleepTimer implements SleepTimer {
+     public void updateRemainingTime(long waitingTimeOrEpisodes) {
+         this.timeLeft = waitingTimeOrEpisodes;
+         hasVibrated = false;
++        stopListeningForShakes(); // Started again when the timer is about to expire
+     }
+ 
+     @Override
+diff --git a/playback/service/src/test/java/de/danoeh/antennapod/playback/service/internal/ClockSleepTimerTest.java b/playback/service/src/test/java/de/danoeh/antennapod/playback/service/internal/ClockSleepTimerTest.java
+index 3a5f1e0..a686d2d 100644
+--- a/playback/service/src/test/java/de/danoeh/antennapod/playback/service/internal/ClockSleepTimerTest.java
++++ b/playback/service/src/test/java/de/danoeh/antennapod/playback/service/internal/ClockSleepTimerTest.java
+@@ -2,6 +2,8 @@ package de.danoeh.antennapod.playback.service.internal;
+ 
+ import android.content.Context;
+ import android.content.ContextWrapper;
++import android.hardware.Sensor;
++import android.hardware.SensorManager;
+ import de.danoeh.antennapod.event.playback.PlaybackPositionEvent;
+ import de.danoeh.antennapod.storage.preferences.SleepTimerPreferences;
+ import org.greenrobot.eventbus.EventBus;
+@@ -11,6 +13,9 @@ import org.junit.Test;
+ import org.junit.runner.RunWith;
+ import org.robolectric.RobolectricTestRunner;
+ import org.robolectric.RuntimeEnvironment;
++import org.robolectric.Shadows;
++import org.robolectric.shadows.SensorBuilder;
++import org.robolectric.shadows.ShadowSensorManager;
+ 
+ import static org.junit.Assert.assertEquals;
+ import static org.junit.Assert.assertFalse;
+@@ -75,6 +80,48 @@ public class ClockSleepTimerTest {
+         assertEquals(2, ((CountingClockSleepTimer) timer).vibrations);
+     }
+ 
++    @Test
++    public void listensToShakesOnlyInLastSecondsAfterReset() {
++        ShadowSensorManager sensors = startTimerWithAccelerometer(60000);
++        timer.updateRemainingTime(5000);
++        timer.playbackPositionUpdate(new PlaybackPositionEvent(0, 60000));
++        assertEquals(1, sensors.getListeners().size());
++
++        timer.reset();
++        assertEquals(0, sensors.getListeners().size());
++        timer.playbackPositionUpdate(new PlaybackPositionEvent(0, 60000));
++        assertEquals(0, sensors.getListeners().size());
++
++        timer.updateRemainingTime(5000);
++        timer.playbackPositionUpdate(new PlaybackPositionEvent(0, 60000));
++        assertEquals(1, sensors.getListeners().size());
++    }
++
++    @Test
++    public void listensToShakesOnlyInLastSecondsAfterExtending() {
++        ShadowSensorManager sensors = startTimerWithAccelerometer(5000);
++        timer.playbackPositionUpdate(new PlaybackPositionEvent(0, 60000));
++        assertEquals(1, sensors.getListeners().size());
++
++        timer.updateRemainingTime(60000);
++        assertEquals(0, sensors.getListeners().size());
++        timer.playbackPositionUpdate(new PlaybackPositionEvent(0, 60000));
++        assertEquals(0, sensors.getListeners().size());
++
++        timer.updateRemainingTime(5000);
++        timer.playbackPositionUpdate(new PlaybackPositionEvent(0, 60000));
++        assertEquals(1, sensors.getListeners().size());
++    }
++
++    private ShadowSensorManager startTimerWithAccelerometer(long waitingTime) {
++        Context context = RuntimeEnvironment.getApplication();
++        ShadowSensorManager sensors = Shadows.shadowOf(context.getSystemService(SensorManager.class));
++        sensors.addSensor(SensorBuilder.newBuilder().setType(Sensor.TYPE_ACCELEROMETER).build());
++        timer = new CountingClockSleepTimer(context);
++        timer.start(waitingTime);
++        return sensors;
++    }
++
+     private static class CountingClockSleepTimer extends ClockSleepTimer {
+         int vibrations = 0;
+ 
+diff --git a/storage/database/src/main/java/de/danoeh/antennapod/storage/database/DBReader.java b/storage/database/src/main/java/de/danoeh/antennapod/storage/database/DBReader.java
+index a3df071..ee0d3e2 100644
+--- a/storage/database/src/main/java/de/danoeh/antennapod/storage/database/DBReader.java
++++ b/storage/database/src/main/java/de/danoeh/antennapod/storage/database/DBReader.java
+@@ -235,7 +235,8 @@ public final class DBReader {
+     }
+ 
+     /**
+-     * Loads episodes that are eligible for automatic download, newest first.
++     * Loads episodes that are eligible for automatic download: new episodes first, from the newest to the oldest,
++     * then the episodes of the queue, in the order of the queue.
+      * This should be preferred over loading all new episodes and filtering them in Java.
+      *
+      * @param globalAutoDownloadEnabled Whether automatic download is enabled in the global settings.
+diff --git a/storage/database/src/main/java/de/danoeh/antennapod/storage/database/PodDBAdapter.java b/storage/database/src/main/java/de/danoeh/antennapod/storage/database/PodDBAdapter.java
+index b8a68c5..27ed90d 100644
+--- a/storage/database/src/main/java/de/danoeh/antennapod/storage/database/PodDBAdapter.java
++++ b/storage/database/src/main/java/de/danoeh/antennapod/storage/database/PodDBAdapter.java
+@@ -1138,15 +1138,21 @@ public class PodDBAdapter {
+                 + " IN (SELECT " + KEY_ID + " FROM " + TABLE_NAME_FEEDS
+                 + " WHERE " + KEY_DOWNLOAD_URL + " IS NULL OR " + KEY_DOWNLOAD_URL
+                 + " NOT LIKE '" + Feed.PREFIX_LOCAL_FOLDER + "%')";
++        String isInboxCandidate = "(" + TABLE_NAME_FEED_ITEMS + "." + KEY_READ + "=" + FeedItem.NEW
++                + " AND " + feedHasAutoDownload + ")";
++        String queuePosition = "(SELECT " + TABLE_NAME_QUEUE + "." + KEY_ID + " FROM " + TABLE_NAME_QUEUE
++                + " WHERE " + TABLE_NAME_QUEUE + "." + KEY_FEEDITEM + "=" + TABLE_NAME_FEED_ITEMS + "." + KEY_ID + ")";
+         String queueCondition = includeQueue ? " OR " + SELECT_KEY_IS_IN_QUEUE : "";
+         final String query = SELECT_FEED_ITEMS_AND_MEDIA
+                 + " WHERE " + TABLE_NAME_FEED_ITEMS + "." + KEY_AUTO_DOWNLOAD_ENABLED + "!=0"
+                 + " AND " + TABLE_NAME_FEED_MEDIA + "." + KEY_ID + " IS NOT NULL"
+                 + " AND " + TABLE_NAME_FEED_MEDIA + "." + KEY_DOWNLOAD_DATE + "=0"
+                 + " AND " + feedIsNotLocal
+-                + " AND ((" + TABLE_NAME_FEED_ITEMS + "." + KEY_READ + "=" + FeedItem.NEW
+-                + " AND " + feedHasAutoDownload + ")" + queueCondition + ")"
+-                + " ORDER BY " + TABLE_NAME_FEED_ITEMS + "." + KEY_PUBDATE + " DESC";
++                + " AND (" + isInboxCandidate + queueCondition + ")"
++                // Inbox first, from the newest to the oldest, then the queue in its order
++                + " ORDER BY " + isInboxCandidate + " DESC,"
++                + " CASE WHEN " + isInboxCandidate + " THEN NULL ELSE " + queuePosition + " END,"
++                + " " + TABLE_NAME_FEED_ITEMS + "." + KEY_PUBDATE + " DESC";
+         return db.rawQuery(query, null);
+     }
+ 
+diff --git a/ui/chapters/jeka.project.deps b/ui/chapters/jeka.project.deps
+index 4bb99bd..828119a 100644
+--- a/ui/chapters/jeka.project.deps
++++ b/ui/chapters/jeka.project.deps
+@@ -7,7 +7,7 @@
+ ../../storage/database
+ commons-io:commons-io:2.5
+ org.apache.commons:commons-lang3:3.22.0
+-com.squareup.okhttp3:okhttp:4.12.0
++com.squareup.okhttp3:okhttp:5.4.0
+ 
+ [test]
+ # Runs the JUnit 4 tests on the JUnit Platform of JeKa
+diff --git a/ui/glide/jeka.project.deps b/ui/glide/jeka.project.deps
+index 2233aad..0d24f22 100644
+--- a/ui/glide/jeka.project.deps
++++ b/ui/glide/jeka.project.deps
+@@ -4,7 +4,7 @@
+ androidx.palette:palette:1.0.0
+ com.github.bumptech.glide:glide:4.16.0
+ com.github.bumptech.glide:okhttp3-integration:4.16.0
+-com.squareup.okhttp3:okhttp:4.12.0
++com.squareup.okhttp3:okhttp:5.4.0
+ commons-io:commons-io:2.5
+ 
+ [processor]
+diff --git a/ui/i18n/src/main/res/values-ar/strings.xml b/ui/i18n/src/main/res/values-ar/strings.xml
+index 063c446..042b8dd 100644
+--- a/ui/i18n/src/main/res/values-ar/strings.xml
++++ b/ui/i18n/src/main/res/values-ar/strings.xml
+@@ -728,11 +728,9 @@
+     <string name="filename">اسم الملف</string>
+     <!--Share episode dialog-->
+   <string name="share_playback_position_dialog_label">اشمل موضع التشغيل</string>
+-    <string name="share_dialog_episode_website_label">صفحة وب الحلقة</string>
+     <string name="share_dialog_for_social">رسالة اجتماعية</string>
+     <string name="share_dialog_media_address">عنوان الوسائط</string>
+     <string name="share_dialog_media_file_label">ملف الوسائط</string>
+-    <string name="share_starting_position_label">ابتداءً من</string>
+     <!--Audio controls-->
+   <string name="audio_controls">ضوابط الصوت</string>
+     <string name="playback_speed">سرعة التشغيل</string>
+diff --git a/ui/i18n/src/main/res/values-ast/strings.xml b/ui/i18n/src/main/res/values-ast/strings.xml
+index b3420f6..360c54c 100644
+--- a/ui/i18n/src/main/res/values-ast/strings.xml
++++ b/ui/i18n/src/main/res/values-ast/strings.xml
+@@ -281,7 +281,6 @@
+     <string name="no_media">Nun tien multimedia</string>
+     <string name="hide_paused_episodes_label">En posa</string>
+     <string name="hide_played_episodes_label">Reprodúxose</string>
+-    <string name="share_dialog_episode_website_label">Páxina web del episodiu</string>
+     <string name="share_dialog_media_file_label">Ficheru multimedia</string>
+     <!--Audio controls-->
+   <string name="audio_controls">Controles del audiu</string>
+diff --git a/ui/i18n/src/main/res/values-bg/strings.xml b/ui/i18n/src/main/res/values-bg/strings.xml
+index cd87fe2..b13ce72 100644
+--- a/ui/i18n/src/main/res/values-bg/strings.xml
++++ b/ui/i18n/src/main/res/values-bg/strings.xml
+@@ -263,10 +263,8 @@
+     <string name="filename">Име на файла</string>
+     <!--Share episode dialog-->
+   <string name="share_playback_position_dialog_label">Включи позицията на възпройзвеждане</string>
+-    <string name="share_dialog_episode_website_label">Уеб страница на епизода</string>
+     <string name="share_dialog_for_social">Съобщение за социалните мрежи</string>
+     <string name="share_dialog_media_file_label">Медиен файл</string>
+-    <string name="share_starting_position_label">Започвайки от</string>
+     <string name="playback_speed">Скорост на възпройзвеждане</string>
+     <string name="player_switch_to_audio_only">Превключи към само звук</string>
+     <!--proxy settings-->
+diff --git a/ui/i18n/src/main/res/values-br/strings.xml b/ui/i18n/src/main/res/values-br/strings.xml
+index b473b11..a765216 100644
+--- a/ui/i18n/src/main/res/values-br/strings.xml
++++ b/ui/i18n/src/main/res/values-br/strings.xml
+@@ -598,11 +598,9 @@
+     <string name="filename">Anv ar restr</string>
+     <!--Share episode dialog-->
+   <string name="share_playback_position_dialog_label">Endelc\'her al lec\'hiadur lenn</string>
+-    <string name="share_dialog_episode_website_label">Lec\'hienn ar rann</string>
+     <string name="share_dialog_for_social">Kemennadenn sokial</string>
+     <string name="share_dialog_media_address">Chomlec\'h ar media</string>
+     <string name="share_dialog_media_file_label">Restr media</string>
+-    <string name="share_starting_position_label">Adalek</string>
+     <!--Audio controls-->
+   <string name="audio_controls">Reoliadurioù aodio</string>
+     <string name="playback_speed">Tizh al lenn</string>
+diff --git a/ui/i18n/src/main/res/values-ca/strings.xml b/ui/i18n/src/main/res/values-ca/strings.xml
+index a449ede..2624728 100644
+--- a/ui/i18n/src/main/res/values-ca/strings.xml
++++ b/ui/i18n/src/main/res/values-ca/strings.xml
+@@ -677,11 +677,9 @@
+     <string name="filename">Nom del fitxer</string>
+     <!--Share episode dialog-->
+   <string name="share_playback_position_dialog_label">Inclou la posició de reproducció</string>
+-    <string name="share_dialog_episode_website_label">Lloc web de l\'episodi</string>
+     <string name="share_dialog_for_social">Missatge social</string>
+     <string name="share_dialog_media_address">Adreça del mitjà</string>
+     <string name="share_dialog_media_file_label">Fitxer multimèdia</string>
+-    <string name="share_starting_position_label">Començant des de</string>
+     <!--Audio controls-->
+   <string name="audio_controls">Controls d\'àudio</string>
+     <string name="playback_speed">Velocitat de reproducció</string>
+diff --git a/ui/i18n/src/main/res/values-cs/strings.xml b/ui/i18n/src/main/res/values-cs/strings.xml
+index 97dc437..269b411 100644
+--- a/ui/i18n/src/main/res/values-cs/strings.xml
++++ b/ui/i18n/src/main/res/values-cs/strings.xml
+@@ -633,11 +633,9 @@
+     <string name="filename">Název souboru</string>
+     <!--Share episode dialog-->
+   <string name="share_playback_position_dialog_label">Zahrnout pozici přehrávání</string>
+-    <string name="share_dialog_episode_website_label">Webová stránka epizody</string>
+     <string name="share_dialog_for_social">Sociální zpráva</string>
+     <string name="share_dialog_media_address">Adresa média</string>
+     <string name="share_dialog_media_file_label">Soubor medií</string>
+-    <string name="share_starting_position_label">Počínaje od</string>
+     <!--Audio controls-->
+   <string name="audio_controls">Audio ovládání</string>
+     <string name="playback_speed">Rychlost přehrávání</string>
+diff --git a/ui/i18n/src/main/res/values-da/strings.xml b/ui/i18n/src/main/res/values-da/strings.xml
+index 646a438..6fce917 100644
+--- a/ui/i18n/src/main/res/values-da/strings.xml
++++ b/ui/i18n/src/main/res/values-da/strings.xml
+@@ -676,11 +676,9 @@
+     <string name="filename">Filnavn</string>
+     <!--Share episode dialog-->
+   <string name="share_playback_position_dialog_label">Inkluder afspilningsposition</string>
+-    <string name="share_dialog_episode_website_label">Adresse på afsnit</string>
+     <string name="share_dialog_for_social">Social besked</string>
+     <string name="share_dialog_media_address">Medieadresse</string>
+     <string name="share_dialog_media_file_label">Mediefil</string>
+-    <string name="share_starting_position_label">Starter fra</string>
+     <!--Audio controls-->
+   <string name="audio_controls">Lydknapper</string>
+     <string name="playback_speed">Afspilningshastighed</string>
+diff --git a/ui/i18n/src/main/res/values-de/strings.xml b/ui/i18n/src/main/res/values-de/strings.xml
+index 4e301ec..61466d6 100644
+--- a/ui/i18n/src/main/res/values-de/strings.xml
++++ b/ui/i18n/src/main/res/values-de/strings.xml
+@@ -676,11 +676,9 @@
+     <string name="filename">Dateiname</string>
+     <!--Share episode dialog-->
+   <string name="share_playback_position_dialog_label">Wiedergabeposition einbeziehen</string>
+-    <string name="share_dialog_episode_website_label">Webseite der Episode</string>
+     <string name="share_dialog_for_social">Soziale Nachricht</string>
+     <string name="share_dialog_media_address">Medienadresse</string>
+     <string name="share_dialog_media_file_label">Mediendatei</string>
+-    <string name="share_starting_position_label">Starten bei</string>
+     <!--Audio controls-->
+   <string name="audio_controls">Audioregler</string>
+     <string name="playback_speed">Abspielgeschwindigkeit</string>
+diff --git a/ui/i18n/src/main/res/values-el/strings.xml b/ui/i18n/src/main/res/values-el/strings.xml
+index f8a560a..1de32c1 100644
+--- a/ui/i18n/src/main/res/values-el/strings.xml
++++ b/ui/i18n/src/main/res/values-el/strings.xml
+@@ -675,11 +675,9 @@
+     <string name="filename">Όνομα αρχείου</string>
+     <!--Share episode dialog-->
+   <string name="share_playback_position_dialog_label">Συμπερίληψη θέσης αναπαραγωγής</string>
+-    <string name="share_dialog_episode_website_label">Ιστοσελίδα επεισοδίου</string>
+     <string name="share_dialog_for_social">Κοινωνικό μήνυμα</string>
+     <string name="share_dialog_media_address">Διεύθυνση πολυμέσων</string>
+     <string name="share_dialog_media_file_label">Αρχείο πολυμέσων</string>
+-    <string name="share_starting_position_label">Έναρξη από</string>
+     <!--Audio controls-->
+   <string name="audio_controls">Στοιχεία ελέγχου ήχου</string>
+     <string name="playback_speed">Ταχύτητα αναπαραγωγής</string>
+diff --git a/ui/i18n/src/main/res/values-es/strings.xml b/ui/i18n/src/main/res/values-es/strings.xml
+index ed6514d..84cace4 100644
+--- a/ui/i18n/src/main/res/values-es/strings.xml
++++ b/ui/i18n/src/main/res/values-es/strings.xml
+@@ -689,11 +689,9 @@
+     <string name="filename">Nombre de archivo</string>
+     <!--Share episode dialog-->
+   <string name="share_playback_position_dialog_label">Incluir la posición de reprodución</string>
+-    <string name="share_dialog_episode_website_label">Página del episodio</string>
+     <string name="share_dialog_for_social">Mensaje social</string>
+     <string name="share_dialog_media_address">Dirección de los medios</string>
+     <string name="share_dialog_media_file_label">Archivo de medios</string>
+-    <string name="share_starting_position_label">Empezando en</string>
+     <!--Audio controls-->
+   <string name="audio_controls">Controles de audio</string>
+     <string name="playback_speed">Velocidad de reproducción</string>
+diff --git a/ui/i18n/src/main/res/values-et/strings.xml b/ui/i18n/src/main/res/values-et/strings.xml
+index 2c82341..87cd81b 100644
+--- a/ui/i18n/src/main/res/values-et/strings.xml
++++ b/ui/i18n/src/main/res/values-et/strings.xml
+@@ -626,11 +626,9 @@
+     <string name="filename">Failinimi</string>
+     <!--Share episode dialog-->
+   <string name="share_playback_position_dialog_label">Jaga esitamise asukoht</string>
+-    <string name="share_dialog_episode_website_label">Saate veebisait</string>
+     <string name="share_dialog_for_social">Jaga sotsiaalmeedias</string>
+     <string name="share_dialog_media_address">Meedia aadress</string>
+     <string name="share_dialog_media_file_label">Meediafail</string>
+-    <string name="share_starting_position_label">Alates</string>
+     <!--Audio controls-->
+   <string name="audio_controls">Audioesitaja nupud</string>
+     <string name="playback_speed">Esitamise kiirus</string>
+diff --git a/ui/i18n/src/main/res/values-eu/strings.xml b/ui/i18n/src/main/res/values-eu/strings.xml
+index 9493009..f39c96a 100644
+--- a/ui/i18n/src/main/res/values-eu/strings.xml
++++ b/ui/i18n/src/main/res/values-eu/strings.xml
+@@ -626,11 +626,9 @@
+     <string name="filename">Fitxategi-izena</string>
+     <!--Share episode dialog-->
+   <string name="share_playback_position_dialog_label">Sartu erreprodukzioaren posizioa</string>
+-    <string name="share_dialog_episode_website_label">Saioaren orrialdea</string>
+     <string name="share_dialog_for_social">Gizarte mezua</string>
+     <string name="share_dialog_media_address">Multimediaren helbidea</string>
+     <string name="share_dialog_media_file_label">Multimedia fitxategia</string>
+-    <string name="share_starting_position_label">Hemendik aurrera</string>
+     <!--Audio controls-->
+   <string name="audio_controls">Audio kontrolak</string>
+     <string name="playback_speed">Erreprodukzio abiadura</string>
+diff --git a/ui/i18n/src/main/res/values-fa/strings.xml b/ui/i18n/src/main/res/values-fa/strings.xml
+index cc60ffb..4313a47 100644
+--- a/ui/i18n/src/main/res/values-fa/strings.xml
++++ b/ui/i18n/src/main/res/values-fa/strings.xml
+@@ -626,11 +626,9 @@
+     <string name="filename">نام پرونده</string>
+     <!--Share episode dialog-->
+   <string name="share_playback_position_dialog_label">موقعیت پخش را لحاظ کنید</string>
+-    <string name="share_dialog_episode_website_label">پایگاه وب قسمت</string>
+     <string name="share_dialog_for_social">پیام اجتماعی</string>
+     <string name="share_dialog_media_address">نشانی رسانه</string>
+     <string name="share_dialog_media_file_label">پروندهٔ رسانه</string>
+-    <string name="share_starting_position_label">آغاز شدن از</string>
+     <!--Audio controls-->
+   <string name="audio_controls">هدایت‌های صدا</string>
+     <string name="playback_speed">سرعت پخش</string>
+diff --git a/ui/i18n/src/main/res/values-fi/strings.xml b/ui/i18n/src/main/res/values-fi/strings.xml
+index 0cbd80b..74deec1 100644
+--- a/ui/i18n/src/main/res/values-fi/strings.xml
++++ b/ui/i18n/src/main/res/values-fi/strings.xml
+@@ -582,11 +582,9 @@
+     <string name="filename">Tiedostonimi</string>
+     <!--Share episode dialog-->
+   <string name="share_playback_position_dialog_label">Sisällytä toistokohta</string>
+-    <string name="share_dialog_episode_website_label">Jakson verkkosivu</string>
+     <string name="share_dialog_for_social">Some-viesti</string>
+     <string name="share_dialog_media_address">Median osoite</string>
+     <string name="share_dialog_media_file_label">Mediatiedosto</string>
+-    <string name="share_starting_position_label">Aloituskohta</string>
+     <!--Audio controls-->
+   <string name="audio_controls">Audiokontrollit</string>
+     <string name="playback_speed">Toistonopeus</string>
+diff --git a/ui/i18n/src/main/res/values-fr/strings.xml b/ui/i18n/src/main/res/values-fr/strings.xml
+index 9c7d1a1..9b8b199 100644
+--- a/ui/i18n/src/main/res/values-fr/strings.xml
++++ b/ui/i18n/src/main/res/values-fr/strings.xml
+@@ -690,11 +690,9 @@
+     <string name="filename">Nom de fichier</string>
+     <!--Share episode dialog-->
+   <string name="share_playback_position_dialog_label">Inclure la position de lecture</string>
+-    <string name="share_dialog_episode_website_label">Lien de la page web de l\'épisode</string>
+     <string name="share_dialog_for_social">Titre et liens (pour message)</string>
+     <string name="share_dialog_media_address">Lien du fichier</string>
+     <string name="share_dialog_media_file_label">Fichier de l\'épisode</string>
+-    <string name="share_starting_position_label">À partir de</string>
+     <!--Audio controls-->
+   <string name="audio_controls">Contrôles audio</string>
+     <string name="playback_speed">Vitesse de lecture</string>
+diff --git a/ui/i18n/src/main/res/values-gl/strings.xml b/ui/i18n/src/main/res/values-gl/strings.xml
+index 01c328b..f4c89fc 100644
+--- a/ui/i18n/src/main/res/values-gl/strings.xml
++++ b/ui/i18n/src/main/res/values-gl/strings.xml
+@@ -676,11 +676,9 @@
+     <string name="filename">Nome do ficheiro</string>
+     <!--Share episode dialog-->
+   <string name="share_playback_position_dialog_label">Incluír posición de reprodución</string>
+-    <string name="share_dialog_episode_website_label">Sitio web do episodio</string>
+     <string name="share_dialog_for_social">Mensaxe Social</string>
+     <string name="share_dialog_media_address">Enderezo multimedia</string>
+     <string name="share_dialog_media_file_label">Ficheiro multimedia</string>
+-    <string name="share_starting_position_label">Escoita en</string>
+     <!--Audio controls-->
+   <string name="audio_controls">Controis de audio</string>
+     <string name="playback_speed">Velocidade de reprodución</string>
+diff --git a/ui/i18n/src/main/res/values-hi/strings.xml b/ui/i18n/src/main/res/values-hi/strings.xml
+index feec534..e18d1d0 100644
+--- a/ui/i18n/src/main/res/values-hi/strings.xml
++++ b/ui/i18n/src/main/res/values-hi/strings.xml
+@@ -597,11 +597,9 @@
+     <string name="not_played">अनसुना है</string>
+     <!--Share episode dialog-->
+   <string name="share_playback_position_dialog_label">प्लेबैक पोज़िशन भी भेजें</string>
+-    <string name="share_dialog_episode_website_label">एपिसोड वेबसाइट</string>
+     <string name="share_dialog_for_social">सोशल मैसेज</string>
+     <string name="share_dialog_media_address">मीडिया पता</string>
+     <string name="share_dialog_media_file_label">मीडिया फाइल</string>
+-    <string name="share_starting_position_label">शुरुआत</string>
+     <!--Audio controls-->
+   <string name="audio_controls">ऑडियो कंट्रोल</string>
+     <string name="playback_speed">प्लेबैक स्पीड</string>
+diff --git a/ui/i18n/src/main/res/values-hu/strings.xml b/ui/i18n/src/main/res/values-hu/strings.xml
+index 8dd49e1..45421c4 100644
+--- a/ui/i18n/src/main/res/values-hu/strings.xml
++++ b/ui/i18n/src/main/res/values-hu/strings.xml
+@@ -627,11 +627,9 @@
+     <string name="filename">Fájlnév</string>
+     <!--Share episode dialog-->
+   <string name="share_playback_position_dialog_label">Lejátszási pozíció belevétele</string>
+-    <string name="share_dialog_episode_website_label">Epizód weboldala</string>
+     <string name="share_dialog_for_social">Közösségi üzenet</string>
+     <string name="share_dialog_media_address">Médiacím</string>
+     <string name="share_dialog_media_file_label">Médiafájl</string>
+-    <string name="share_starting_position_label">Ettől kezdve</string>
+     <!--Audio controls-->
+   <string name="audio_controls">Hangvezérlők</string>
+     <string name="playback_speed">Lejátszási sebesség</string>
+diff --git a/ui/i18n/src/main/res/values-in/strings.xml b/ui/i18n/src/main/res/values-in/strings.xml
+index ab9f4c0..ea30b87 100644
+--- a/ui/i18n/src/main/res/values-in/strings.xml
++++ b/ui/i18n/src/main/res/values-in/strings.xml
+@@ -477,11 +477,9 @@
+     <string name="not_played">Tidak terputar</string>
+     <!--Share episode dialog-->
+   <string name="share_playback_position_dialog_label">Masukkan posisi pemutaran</string>
+-    <string name="share_dialog_episode_website_label">Laman web episode</string>
+     <string name="share_dialog_for_social">Pesan sosial</string>
+     <string name="share_dialog_media_address">Alamat media</string>
+     <string name="share_dialog_media_file_label">Berkas media</string>
+-    <string name="share_starting_position_label">Dimulai dari</string>
+     <!--Audio controls-->
+   <string name="audio_controls">Kontrol audio</string>
+     <string name="playback_speed">Kecepatan pemutaran</string>
+diff --git a/ui/i18n/src/main/res/values-it/strings.xml b/ui/i18n/src/main/res/values-it/strings.xml
+index d8e6ee5..0b8a9c0 100644
+--- a/ui/i18n/src/main/res/values-it/strings.xml
++++ b/ui/i18n/src/main/res/values-it/strings.xml
+@@ -689,11 +689,9 @@
+     <string name="filename">Nome file</string>
+     <!--Share episode dialog-->
+   <string name="share_playback_position_dialog_label">Includi la posizione di riproduzione</string>
+-    <string name="share_dialog_episode_website_label">Pagina web dell\'episodio</string>
+     <string name="share_dialog_for_social">Messaggio social</string>
+     <string name="share_dialog_media_address">Indirizzo dei dati</string>
+     <string name="share_dialog_media_file_label">File multimediale</string>
+-    <string name="share_starting_position_label">Inizia da</string>
+     <!--Audio controls-->
+   <string name="audio_controls">Controlli audio</string>
+     <string name="playback_speed">Velocità di riproduzione</string>
+diff --git a/ui/i18n/src/main/res/values-iw/strings.xml b/ui/i18n/src/main/res/values-iw/strings.xml
+index 968b262..cd49aaf 100644
+--- a/ui/i18n/src/main/res/values-iw/strings.xml
++++ b/ui/i18n/src/main/res/values-iw/strings.xml
+@@ -689,11 +689,9 @@
+     <string name="filename">שם קובץ</string>
+     <!--Share episode dialog-->
+   <string name="share_playback_position_dialog_label">לכלול את נקודת הנגינה</string>
+-    <string name="share_dialog_episode_website_label">עמוד הפרק</string>
+     <string name="share_dialog_for_social">הודעה חברתית</string>
+     <string name="share_dialog_media_address">כתובת מדיה</string>
+     <string name="share_dialog_media_file_label">קובץ מדיה</string>
+-    <string name="share_starting_position_label">החל מ־</string>
+     <!--Audio controls-->
+   <string name="audio_controls">פקדי שמע</string>
+     <string name="playback_speed">מהירות נגינה</string>
+diff --git a/ui/i18n/src/main/res/values-ja/strings.xml b/ui/i18n/src/main/res/values-ja/strings.xml
+index dd2885a..464c279 100644
+--- a/ui/i18n/src/main/res/values-ja/strings.xml
++++ b/ui/i18n/src/main/res/values-ja/strings.xml
+@@ -619,11 +619,9 @@
+     <string name="filename">ファイル名</string>
+     <!--Share episode dialog-->
+   <string name="share_playback_position_dialog_label">再生位置を含める</string>
+-    <string name="share_dialog_episode_website_label">エピソードのWebページ</string>
+     <string name="share_dialog_for_social">SNS向けメッセージ</string>
+     <string name="share_dialog_media_address">メディアアドレス</string>
+     <string name="share_dialog_media_file_label">メディアファイル</string>
+-    <string name="share_starting_position_label">開始位置</string>
+     <!--Audio controls-->
+   <string name="audio_controls">オーディオコントロール</string>
+     <string name="playback_speed">再生速度</string>
+diff --git a/ui/i18n/src/main/res/values-ko/strings.xml b/ui/i18n/src/main/res/values-ko/strings.xml
+index 30eb547..c579533 100644
+--- a/ui/i18n/src/main/res/values-ko/strings.xml
++++ b/ui/i18n/src/main/res/values-ko/strings.xml
+@@ -620,11 +620,9 @@
+     <string name="filename">파일 이름</string>
+     <!--Share episode dialog-->
+   <string name="share_playback_position_dialog_label">재생 위치 포함</string>
+-    <string name="share_dialog_episode_website_label">에피소드 웹페이지</string>
+     <string name="share_dialog_for_social">소셜 메시지</string>
+     <string name="share_dialog_media_address">미디어 주소</string>
+     <string name="share_dialog_media_file_label">미디어 파일</string>
+-    <string name="share_starting_position_label">시작 위치</string>
+     <!--Audio controls-->
+   <string name="audio_controls">오디오 조작</string>
+     <string name="playback_speed">재생 속도</string>
+diff --git a/ui/i18n/src/main/res/values-lt/strings.xml b/ui/i18n/src/main/res/values-lt/strings.xml
+index 8b5f237..12197cf 100644
+--- a/ui/i18n/src/main/res/values-lt/strings.xml
++++ b/ui/i18n/src/main/res/values-lt/strings.xml
+@@ -398,11 +398,9 @@
+     <string name="not_played">Neperklausyti</string>
+     <!--Share episode dialog-->
+   <string name="share_playback_position_dialog_label">Įtraukti atkūrimo poziciją</string>
+-    <string name="share_dialog_episode_website_label">Epizodo tinklalapiu</string>
+     <string name="share_dialog_for_social">Socialinė žinutė</string>
+     <string name="share_dialog_media_address">Medijos adresas</string>
+     <string name="share_dialog_media_file_label">Medijos failu</string>
+-    <string name="share_starting_position_label">Pradedant nuo</string>
+     <!--Audio controls-->
+   <string name="audio_controls">Garso valdikliai</string>
+     <string name="player_switch_to_audio_only">Perjungti tik į garso režimą</string>
+diff --git a/ui/i18n/src/main/res/values-nb/strings.xml b/ui/i18n/src/main/res/values-nb/strings.xml
+index 5c4120e..8068058 100644
+--- a/ui/i18n/src/main/res/values-nb/strings.xml
++++ b/ui/i18n/src/main/res/values-nb/strings.xml
+@@ -626,11 +626,9 @@
+     <string name="filename">Filnavn</string>
+     <!--Share episode dialog-->
+   <string name="share_playback_position_dialog_label">Inkluder avspillingsposisjon</string>
+-    <string name="share_dialog_episode_website_label">Episodens nettside</string>
+     <string name="share_dialog_for_social">Sosial melding</string>
+     <string name="share_dialog_media_address">Mediefiladresse</string>
+     <string name="share_dialog_media_file_label">Mediefil</string>
+-    <string name="share_starting_position_label">Starter fra</string>
+     <!--Audio controls-->
+   <string name="audio_controls">Lydkontroller</string>
+     <string name="playback_speed">Avspillingshastighet</string>
+diff --git a/ui/i18n/src/main/res/values-nl/strings.xml b/ui/i18n/src/main/res/values-nl/strings.xml
+index 2b7f0a0..60676fc 100644
+--- a/ui/i18n/src/main/res/values-nl/strings.xml
++++ b/ui/i18n/src/main/res/values-nl/strings.xml
+@@ -626,11 +626,9 @@
+     <string name="filename">Bestandsnaam</string>
+     <!--Share episode dialog-->
+   <string name="share_playback_position_dialog_label">Afspeelpositie herstellen</string>
+-    <string name="share_dialog_episode_website_label">Website van aflevering</string>
+     <string name="share_dialog_for_social">Sociaal bericht</string>
+     <string name="share_dialog_media_address">Media-adres</string>
+     <string name="share_dialog_media_file_label">Mediabestand</string>
+-    <string name="share_starting_position_label">Beginnen vanaf</string>
+     <!--Audio controls-->
+   <string name="audio_controls">Audio-instellingen</string>
+     <string name="playback_speed">Afspeelsnelheid</string>
+diff --git a/ui/i18n/src/main/res/values-pl/strings.xml b/ui/i18n/src/main/res/values-pl/strings.xml
+index e3fbb22..6651342 100644
+--- a/ui/i18n/src/main/res/values-pl/strings.xml
++++ b/ui/i18n/src/main/res/values-pl/strings.xml
+@@ -647,11 +647,9 @@
+     <string name="filename">Nazwa pliku</string>
+     <!--Share episode dialog-->
+   <string name="share_playback_position_dialog_label">Uwzględnianie pozycji odtwarzania</string>
+-    <string name="share_dialog_episode_website_label">Adres strony odcinka</string>
+     <string name="share_dialog_for_social">Wiadomość</string>
+     <string name="share_dialog_media_address">Adres mediów</string>
+     <string name="share_dialog_media_file_label">Plik multimedialny</string>
+-    <string name="share_starting_position_label">Rozpoczęto z</string>
+     <!--Audio controls-->
+   <string name="audio_controls">Sterowanie audio</string>
+     <string name="playback_speed">Prędkość odtwarzania</string>
+diff --git a/ui/i18n/src/main/res/values-pt-rBR/strings.xml b/ui/i18n/src/main/res/values-pt-rBR/strings.xml
+index e0da15a..5cc1cd0 100644
+--- a/ui/i18n/src/main/res/values-pt-rBR/strings.xml
++++ b/ui/i18n/src/main/res/values-pt-rBR/strings.xml
+@@ -690,11 +690,9 @@
+     <string name="filename">Nome do arquivo</string>
+     <!--Share episode dialog-->
+   <string name="share_playback_position_dialog_label">Incluir a posição da reprodução</string>
+-    <string name="share_dialog_episode_website_label">Página do episódio</string>
+     <string name="share_dialog_for_social">Mensagem social</string>
+     <string name="share_dialog_media_address">Link da mídia</string>
+     <string name="share_dialog_media_file_label">Arquivo de mídia</string>
+-    <string name="share_starting_position_label">Iniciando em</string>
+     <!--Audio controls-->
+   <string name="audio_controls">Controles de áudio</string>
+     <string name="playback_speed">Velocidade de reprodução</string>
+diff --git a/ui/i18n/src/main/res/values-pt/strings.xml b/ui/i18n/src/main/res/values-pt/strings.xml
+index c2f8c64..bda9124 100644
+--- a/ui/i18n/src/main/res/values-pt/strings.xml
++++ b/ui/i18n/src/main/res/values-pt/strings.xml
+@@ -838,11 +838,9 @@
+     <string name="not_played">Não ouvido</string>
+     <string name="filename">Nome do ficheiro</string>
+     <string name="share_playback_position_dialog_label">Incluir posição de reprodução</string>
+-    <string name="share_dialog_episode_website_label">Página web do episódio</string>
+     <string name="share_dialog_for_social">Mensagem social</string>
+     <string name="share_dialog_media_address">Link do ficheiro</string>
+     <string name="share_dialog_media_file_label">Ficheiro multimédia</string>
+-    <string name="share_starting_position_label">A iniciar em</string>
+     <string name="audio_controls">Controlos de áudio</string>
+     <string name="playback_speed">Velocidade de reprodução</string>
+     <string name="player_switch_to_audio_only">Trocar para apenas áudio</string>
+diff --git a/ui/i18n/src/main/res/values-ro/strings.xml b/ui/i18n/src/main/res/values-ro/strings.xml
+index cf92077..8ba5504 100644
+--- a/ui/i18n/src/main/res/values-ro/strings.xml
++++ b/ui/i18n/src/main/res/values-ro/strings.xml
+@@ -659,11 +659,9 @@
+     <string name="filename">Numele fișierului</string>
+     <!--Share episode dialog-->
+   <string name="share_playback_position_dialog_label">Include poziția de redare</string>
+-    <string name="share_dialog_episode_website_label">Pagina web a episodului</string>
+     <string name="share_dialog_for_social">Mesaj Social</string>
+     <string name="share_dialog_media_address">Adresa Media</string>
+     <string name="share_dialog_media_file_label">Fișier media</string>
+-    <string name="share_starting_position_label">Pornind de la</string>
+     <!--Audio controls-->
+   <string name="audio_controls">Control audio</string>
+     <string name="playback_speed">Viteza de redare</string>
+diff --git a/ui/i18n/src/main/res/values-ru/strings.xml b/ui/i18n/src/main/res/values-ru/strings.xml
+index df4eff5..2b6512c 100644
+--- a/ui/i18n/src/main/res/values-ru/strings.xml
++++ b/ui/i18n/src/main/res/values-ru/strings.xml
+@@ -702,11 +702,9 @@
+     <string name="filename">Имя файла</string>
+     <!--Share episode dialog-->
+   <string name="share_playback_position_dialog_label">С позицией воспроизведения</string>
+-    <string name="share_dialog_episode_website_label">Сайт выпуска</string>
+     <string name="share_dialog_for_social">поделиться в соцсетях</string>
+     <string name="share_dialog_media_address">ссылкой на медиафайл</string>
+     <string name="share_dialog_media_file_label">медиафайлом</string>
+-    <string name="share_starting_position_label">начиная с</string>
+     <!--Audio controls-->
+   <string name="audio_controls">Управление звучанием</string>
+     <string name="playback_speed">Скорость воспроизведения</string>
+diff --git a/ui/i18n/src/main/res/values-sc/strings.xml b/ui/i18n/src/main/res/values-sc/strings.xml
+index 3b9572e..d84c148 100644
+--- a/ui/i18n/src/main/res/values-sc/strings.xml
++++ b/ui/i18n/src/main/res/values-sc/strings.xml
+@@ -676,11 +676,9 @@
+     <string name="filename">Nòmine de s\'archìviu</string>
+     <!--Share episode dialog-->
+   <string name="share_playback_position_dialog_label">Include sa positzione de riprodutzione</string>
+-    <string name="share_dialog_episode_website_label">Situ web de s\'episòdiu</string>
+     <string name="share_dialog_for_social">Messàgiu sotziale</string>
+     <string name="share_dialog_media_address">Indiritzu de s\'elementu multimediale</string>
+     <string name="share_dialog_media_file_label">Archìviu multimediale</string>
+-    <string name="share_starting_position_label">Cumintzende dae</string>
+     <!--Audio controls-->
+   <string name="audio_controls">Controllos de àudio</string>
+     <string name="playback_speed">Velotzidade de riprodutzione</string>
+diff --git a/ui/i18n/src/main/res/values-sk/strings.xml b/ui/i18n/src/main/res/values-sk/strings.xml
+index 79d69b6..46ae153 100644
+--- a/ui/i18n/src/main/res/values-sk/strings.xml
++++ b/ui/i18n/src/main/res/values-sk/strings.xml
+@@ -690,11 +690,9 @@
+     <string name="filename">Názov súboru</string>
+     <!--Share episode dialog-->
+   <string name="share_playback_position_dialog_label">Zahrnúť pozíciu prehrávania</string>
+-    <string name="share_dialog_episode_website_label">Webová stránka epizódy</string>
+     <string name="share_dialog_for_social">Sociálna správa</string>
+     <string name="share_dialog_media_address">Adresa média</string>
+     <string name="share_dialog_media_file_label">Mediálny súbor</string>
+-    <string name="share_starting_position_label">Začínať od</string>
+     <!--Audio controls-->
+   <string name="audio_controls">Ovládanie zvuku</string>
+     <string name="playback_speed">Rýchlosť prehrávania</string>
+diff --git a/ui/i18n/src/main/res/values-sl/strings.xml b/ui/i18n/src/main/res/values-sl/strings.xml
+index ae4e50a..123e8f9 100644
+--- a/ui/i18n/src/main/res/values-sl/strings.xml
++++ b/ui/i18n/src/main/res/values-sl/strings.xml
+@@ -595,10 +595,8 @@
+     <string name="hide_played_episodes_label">Predvajano</string>
+     <string name="not_played">Ni predvajano</string>
+     <string name="filename">Ime datoteke</string>
+-    <string name="share_dialog_episode_website_label">Spletna stran epizode</string>
+     <string name="share_dialog_for_social">Družbeno sporočilo</string>
+     <string name="share_dialog_media_file_label">Predstavnostna datoteka</string>
+-    <string name="share_starting_position_label">Začni od</string>
+     <!--Audio controls-->
+   <string name="audio_controls">Kontrole zvoka</string>
+     <string name="playback_speed">Hitrost predvajanja</string>
+diff --git a/ui/i18n/src/main/res/values-sr/strings.xml b/ui/i18n/src/main/res/values-sr/strings.xml
+index 146a350..5b63f28 100644
+--- a/ui/i18n/src/main/res/values-sr/strings.xml
++++ b/ui/i18n/src/main/res/values-sr/strings.xml
+@@ -469,7 +469,6 @@
+     <string name="release_schedule_daily">дневно</string>
+     <string name="release_schedule_thursday">Чет</string>
+     <string name="share_playback_position_dialog_label">Обухвати позицију репродукције</string>
+-    <string name="share_dialog_episode_website_label">Веб-страница епизоде</string>
+     <string name="notification_channel_sync_error_description">Приказује се када синхронизација са gpodder не успе.</string>
+     <string name="notification_channel_new_episode">Нова епизода</string>
+     <string name="widget_settings">Подешавања виџета</string>
+@@ -714,7 +713,6 @@
+         <item quantity="few">часова чекања у вашем редоследу\nиз %1$d епизоде</item>
+         <item quantity="other">часова чекања у вашем редоследу\nиз %1$d епизода</item>
+     </plurals>
+-    <string name="share_starting_position_label">Почевши од</string>
+     <string name="echo_hoarder_comment_clean">Слушали сте епизоде са %1$d%% ваших %2$d активних претплата ове године. Кладимо се да и ви одржавате свој сто чистим!</string>
+     <string name="add_local_folder">Додај локални фолдер</string>
+     <string name="local_feed_description">Овај виртуелни подкаст је направљен додавањем фолдера у AntennaPod.</string>
+diff --git a/ui/i18n/src/main/res/values-sv/strings.xml b/ui/i18n/src/main/res/values-sv/strings.xml
+index a1b1f58..879d8a1 100644
+--- a/ui/i18n/src/main/res/values-sv/strings.xml
++++ b/ui/i18n/src/main/res/values-sv/strings.xml
+@@ -676,11 +676,9 @@
+     <string name="filename">Filnamn</string>
+     <!--Share episode dialog-->
+   <string name="share_playback_position_dialog_label">Inkludera uppspelningsposition</string>
+-    <string name="share_dialog_episode_website_label">Avsnittets webbplats</string>
+     <string name="share_dialog_for_social">Socialt meddelande</string>
+     <string name="share_dialog_media_address">Mediaadress</string>
+     <string name="share_dialog_media_file_label">Mediafil</string>
+-    <string name="share_starting_position_label">Startar från</string>
+     <!--Audio controls-->
+   <string name="audio_controls">Ljudkontroller</string>
+     <string name="playback_speed">Uppspelningshastighet</string>
+diff --git a/ui/i18n/src/main/res/values-tr/strings.xml b/ui/i18n/src/main/res/values-tr/strings.xml
+index 433fdf5..d2b9dd7 100644
+--- a/ui/i18n/src/main/res/values-tr/strings.xml
++++ b/ui/i18n/src/main/res/values-tr/strings.xml
+@@ -676,11 +676,9 @@
+     <string name="filename">Dosya ismi</string>
+     <!--Share episode dialog-->
+   <string name="share_playback_position_dialog_label">Dinleme konumunu dahil et</string>
+-    <string name="share_dialog_episode_website_label">Bölüm web sayfası</string>
+     <string name="share_dialog_for_social">Sosyal medya mesajı</string>
+     <string name="share_dialog_media_address">Medya adresi</string>
+     <string name="share_dialog_media_file_label">Medya dosyası</string>
+-    <string name="share_starting_position_label">Şu saniyeden itibaren</string>
+     <!--Audio controls-->
+   <string name="audio_controls">Ses kontrolleri</string>
+     <string name="playback_speed">Oynatma hızı</string>
+diff --git a/ui/i18n/src/main/res/values-uk/strings.xml b/ui/i18n/src/main/res/values-uk/strings.xml
+index 328ece0..cb8c85d 100644
+--- a/ui/i18n/src/main/res/values-uk/strings.xml
++++ b/ui/i18n/src/main/res/values-uk/strings.xml
+@@ -702,11 +702,9 @@
+     <string name="filename">Назва файлу</string>
+     <!--Share episode dialog-->
+   <string name="share_playback_position_dialog_label">Включити позицію відтворення</string>
+-    <string name="share_dialog_episode_website_label">Веб-сторінка випуску</string>
+     <string name="share_dialog_for_social">Повідомлення</string>
+     <string name="share_dialog_media_address">Адреса медіафайлу</string>
+     <string name="share_dialog_media_file_label">Медіафайл</string>
+-    <string name="share_starting_position_label">Розпочати з</string>
+     <!--Audio controls-->
+   <string name="audio_controls">Керування звуком</string>
+     <string name="playback_speed">Швидкість відтворення</string>
+diff --git a/ui/i18n/src/main/res/values-zh-rCN/strings.xml b/ui/i18n/src/main/res/values-zh-rCN/strings.xml
+index 68dfcde..344b46d 100644
+--- a/ui/i18n/src/main/res/values-zh-rCN/strings.xml
++++ b/ui/i18n/src/main/res/values-zh-rCN/strings.xml
+@@ -663,11 +663,9 @@
+     <string name="filename">文件名</string>
+     <!--Share episode dialog-->
+   <string name="share_playback_position_dialog_label">包括播放位置</string>
+-    <string name="share_dialog_episode_website_label">单集网页</string>
+     <string name="share_dialog_for_social">社交信息</string>
+     <string name="share_dialog_media_address">媒体地址</string>
+     <string name="share_dialog_media_file_label">媒体文件</string>
+-    <string name="share_starting_position_label">开始位置</string>
+     <!--Audio controls-->
+   <string name="audio_controls">音频控制</string>
+     <string name="playback_speed">播放速度</string>
+diff --git a/ui/i18n/src/main/res/values-zh-rTW/strings.xml b/ui/i18n/src/main/res/values-zh-rTW/strings.xml
+index b624ce1..e22dc9e 100644
+--- a/ui/i18n/src/main/res/values-zh-rTW/strings.xml
++++ b/ui/i18n/src/main/res/values-zh-rTW/strings.xml
+@@ -663,11 +663,9 @@
+     <string name="filename">檔案名稱</string>
+     <!--Share episode dialog-->
+   <string name="share_playback_position_dialog_label">包括播放位置</string>
+-    <string name="share_dialog_episode_website_label">此單集的網頁</string>
+     <string name="share_dialog_for_social">社群訊息</string>
+     <string name="share_dialog_media_address">媒體地址</string>
+     <string name="share_dialog_media_file_label">媒體檔案</string>
+-    <string name="share_starting_position_label">開始於</string>
+     <!--Audio controls-->
+   <string name="audio_controls">聲音控制</string>
+     <string name="playback_speed">播放速度</string>
+diff --git a/ui/i18n/src/main/res/values/strings.xml b/ui/i18n/src/main/res/values/strings.xml
+index 206ce2e..2c0ea5a 100644
+--- a/ui/i18n/src/main/res/values/strings.xml
++++ b/ui/i18n/src/main/res/values/strings.xml
+@@ -930,11 +930,9 @@
+ 
+     <!-- Share episode dialog -->
+     <string name="share_playback_position_dialog_label">Include playback position</string>
+-    <string name="share_dialog_episode_website_label">Episode webpage</string>
+     <string name="share_dialog_for_social">Social message</string>
+     <string name="share_dialog_media_address">Media address</string>
+     <string name="share_dialog_media_file_label">Media file</string>
+-    <string name="share_starting_position_label">Starting from</string>
+ 
+     <!-- Audio controls -->
+     <string name="audio_controls">Audio controls</string>
+diff --git a/ui/preferences/jeka.project.deps b/ui/preferences/jeka.project.deps
+index 7cbe268..c9ca300 100644
+--- a/ui/preferences/jeka.project.deps
++++ b/ui/preferences/jeka.project.deps
+@@ -19,8 +19,8 @@ androidx.work:work-runtime:2.11.2
+ io.reactivex.rxjava3:rxandroid:3.0.2
+ io.reactivex.rxjava3:rxjava:3.1.12
+ com.github.bumptech.glide:glide:4.16.0
+-com.squareup.okhttp3:okhttp:4.12.0
+-com.squareup.okhttp3:okhttp-urlconnection:4.12.0
++com.squareup.okhttp3:okhttp:5.4.0
++com.squareup.okhttp3:okhttp-urlconnection:5.4.0
+ org.greenrobot:eventbus:3.3.1
+ com.bytehamster:lib.preferencesearch:2.7.3
+ 
+diff --git a/ui/transcript/jeka.project.deps b/ui/transcript/jeka.project.deps
+index a2f5fed..bc75384 100644
+--- a/ui/transcript/jeka.project.deps
++++ b/ui/transcript/jeka.project.deps
+@@ -5,5 +5,5 @@
+ ../../parser/transcript
+ commons-io:commons-io:2.5
+ org.apache.commons:commons-lang3:3.22.0
+-com.squareup.okhttp3:okhttp:4.12.0
++com.squareup.okhttp3:okhttp:5.4.0
+ 

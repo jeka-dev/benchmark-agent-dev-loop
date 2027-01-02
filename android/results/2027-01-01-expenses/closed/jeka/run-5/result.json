@@ -1,0 +1,518 @@
+{
+  "tool": "jeka",
+  "series": "closed",
+  "run": 5,
+  "date": "2027-01-01T21:09:29+00:00",
+  "success": true,
+  "stopped_by_limit": null,
+  "tokens": {
+    "input": 50,
+    "cache_write": 67993,
+    "cache_read": 1134185,
+    "output": 42487,
+    "thinking": 9010,
+    "total": 1244715
+  },
+  "seconds": 1133.2,
+  "build_seconds": 383.7,
+  "download_seconds": 92,
+  "download_mb": 2327.0,
+  "cost_usd": 1.6207,
+  "turns": 25,
+  "tool_calls": 19,
+  "builds": 7,
+  "failed_builds": 1,
+  "read_tokens_estimate": {
+    "build": 7307,
+    "device": 2510,
+    "other": 684
+  },
+  "web_commands": [
+    "cd /work\nP=src/main/kotlin/com/example/expenses; T=src/test/kotlin/com/example/expenses\nmkdir -p $P $T src/main/res/{values,values-night,drawable}\nprintf '/jeka-output/\\n/.jeka-work/\\n' > .gitignore\ncat > jeka.properties <<'E'\njeka.version=0.12.5\njeka.java.version=21\njeka.classpath=dev.jeka:android-",
+    "cd /work\nP=src/main/kotlin/com/example; T=src/test/kotlin/com/example\nmkdir -p core/$P/core core/$T/core split/$P/split split/$T/split split/src/main/res/{values,values-night,drawable}\nprintf 'jeka-output/\\n.jeka-work/\\n' > .gitignore\ncat > jeka.properties <<'E'\n# The modules inherit these propertie",
+    "cd /work\n(jeka android: emulator > /tmp/emu.log 2>&1 &)\nE=src/main/kotlin/com/example/expenses; ET=src/test/kotlin/com/example/expenses; R=src/main/res\ncat > $E/Budget.kt <<'X'\npackage com.example.expenses\n\nimport java.math.BigDecimal\n\nval BUDGET: BigDecimal = BigDecimal(100)\n\n/** The total of the e"
+  ],
+  "steps": [
+    {
+      "step": "1-create",
+      "success": true,
+      "seconds": 298.9,
+      "stopped_by_limit": null,
+      "tests": {
+        "tests": 10,
+        "failures": 0,
+        "reports": 1
+      },
+      "acceptance": {
+        "accepted": true,
+        "reason": null,
+        "checks": [
+          {
+            "name": "installed",
+            "ok": true,
+            "detail": ""
+          },
+          {
+            "name": "empty at first start",
+            "ok": true,
+            "detail": ""
+          },
+          {
+            "name": "expenses are added, the newest first, with an exact total",
+            "ok": true,
+            "detail": ""
+          },
+          {
+            "name": "what is not valid is ignored",
+            "ok": true,
+            "detail": ""
+          },
+          {
+            "name": "an expense is deleted",
+            "ok": true,
+            "detail": ""
+          },
+          {
+            "name": "the expenses are kept after a restart",
+            "ok": true,
+            "detail": ""
+          }
+        ]
+      },
+      "tokens": {
+        "input": 12,
+        "cache_write": 22382,
+        "cache_read": 145103,
+        "output": 14186,
+        "thinking": 2723,
+        "total": 181683
+      },
+      "tokens_complete": true,
+      "cost_usd": 0.49184459999999997,
+      "raw_model_usage": {
+        "claude-opus-5-6": {
+          "inputTokens": 12,
+          "outputTokens": 14186,
+          "cacheReadInputTokens": 145103,
+          "cacheCreationInputTokens": 22382,
+          "webSearchRequests": 0,
+          "costUSD": 0.49184459999999997,
+          "contextWindow": 1000000,
+          "maxOutputTokens": 128000,
+          "thinkingTokens": 2723,
+          "cacheCreationEphemeral5mInputTokens": 0,
+          "cacheCreationEphemeral1hInputTokens": 22382,
+          "canonicalModel": "claude-opus-5-6",
+          "provider": "firstParty",
+          "costBasis": "list"
+        }
+      },
+      "turns": 7,
+      "tool_calls": 5,
+      "tool_calls_by_name": {
+        "Bash": 4,
+        "Read": 1
+      },
+      "builds": 2,
+      "failed_builds": 0,
+      "build_seconds": 123.9,
+      "read_tokens_estimate": {
+        "build": 2637,
+        "device": 698,
+        "other": 0
+      },
+      "web_commands": [
+        "cd /work\nP=src/main/kotlin/com/example/expenses; T=src/test/kotlin/com/example/expenses\nmkdir -p $P $T src/main/res/{values,values-night,drawable}\nprintf '/jeka-output/\\n/.jeka-work/\\n' > .gitignore\ncat > jeka.properties <<'E'\njeka.version=0.12.5\njeka.java.version=21\njeka.classpath=dev.jeka:android-"
+      ],
+      "models": [
+        "claude-opus-5-6"
+      ],
+      "agent_error": false,
+      "agent_finished": true,
+      "download_seconds": 77,
+      "download_mb": 2230.1
+    },
+    {
+      "step": "2-split",
+      "success": true,
+      "seconds": 371.5,
+      "stopped_by_limit": null,
+      "tests": {
+        "tests": 15,
+        "failures": 0,
+        "reports": 3
+      },
+      "acceptance": {
+        "accepted": true,
+        "reason": null,
+        "checks": [
+          {
+            "name": "a shared module and a second application",
+            "ok": true,
+            "detail": ""
+          },
+          {
+            "name": "installed",
+            "ok": true,
+            "detail": ""
+          },
+          {
+            "name": "empty at first start",
+            "ok": true,
+            "detail": ""
+          },
+          {
+            "name": "expenses are added, the newest first, with an exact total",
+            "ok": true,
+            "detail": ""
+          },
+          {
+            "name": "what is not valid is ignored",
+            "ok": true,
+            "detail": ""
+          },
+          {
+            "name": "an expense is deleted",
+            "ok": true,
+            "detail": ""
+          },
+          {
+            "name": "the expenses are kept after a restart",
+            "ok": true,
+            "detail": ""
+          },
+          {
+            "name": "a bill is split, rounded up",
+            "ok": true,
+            "detail": ""
+          },
+          {
+            "name": "what is not valid is told",
+            "ok": true,
+            "detail": ""
+          }
+        ]
+      },
+      "tokens": {
+        "input": 14,
+        "cache_write": 17329,
+        "cache_read": 314757,
+        "output": 10187,
+        "thinking": 1638,
+        "total": 342287
+      },
+      "tokens_complete": true,
+      "cost_usd": 0.40537939999999995,
+      "raw_model_usage": {
+        "claude-opus-5-6": {
+          "inputTokens": 26,
+          "outputTokens": 24373,
+          "thinkingTokens": 4361,
+          "cacheReadInputTokens": 459860,
+          "cacheCreationInputTokens": 39711,
+          "cacheCreationEphemeral5mInputTokens": 0,
+          "cacheCreationEphemeral1hInputTokens": 39711,
+          "webSearchRequests": 0,
+          "costUSD": 0.8972239999999999,
+          "contextWindow": 1000000,
+          "maxOutputTokens": 128000,
+          "canonicalModel": "claude-opus-5-6",
+          "provider": "firstParty",
+          "costBasis": "list"
+        }
+      },
+      "turns": 7,
+      "tool_calls": 6,
+      "tool_calls_by_name": {
+        "Bash": 6
+      },
+      "builds": 2,
+      "failed_builds": 0,
+      "build_seconds": 99.0,
+      "read_tokens_estimate": {
+        "build": 1858,
+        "device": 1197,
+        "other": 366
+      },
+      "web_commands": [
+        "cd /work\nP=src/main/kotlin/com/example; T=src/test/kotlin/com/example\nmkdir -p core/$P/core core/$T/core split/$P/split split/$T/split split/src/main/res/{values,values-night,drawable}\nprintf 'jeka-output/\\n.jeka-work/\\n' > .gitignore\ncat > jeka.properties <<'E'\n# The modules inherit these propertie"
+      ],
+      "models": [
+        "claude-opus-5-6"
+      ],
+      "agent_error": false,
+      "agent_finished": true,
+      "download_seconds": 10,
+      "download_mb": 2.2
+    },
+    {
+      "step": "3-french",
+      "success": true,
+      "seconds": 184.9,
+      "stopped_by_limit": null,
+      "tests": {
+        "tests": 21,
+        "failures": 0,
+        "reports": 3
+      },
+      "acceptance": {
+        "accepted": true,
+        "reason": null,
+        "checks": [
+          {
+            "name": "a shared module and a second application",
+            "ok": true,
+            "detail": ""
+          },
+          {
+            "name": "installed",
+            "ok": true,
+            "detail": ""
+          },
+          {
+            "name": "empty at first start",
+            "ok": true,
+            "detail": ""
+          },
+          {
+            "name": "expenses are added, the newest first, with an exact total",
+            "ok": true,
+            "detail": ""
+          },
+          {
+            "name": "what is not valid is ignored",
+            "ok": true,
+            "detail": ""
+          },
+          {
+            "name": "an expense is deleted",
+            "ok": true,
+            "detail": ""
+          },
+          {
+            "name": "the expenses are kept after a restart",
+            "ok": true,
+            "detail": ""
+          },
+          {
+            "name": "in French, with a comma",
+            "ok": true,
+            "detail": ""
+          },
+          {
+            "name": "in English again, with the expenses added in French",
+            "ok": true,
+            "detail": ""
+          },
+          {
+            "name": "a bill is split, rounded up",
+            "ok": true,
+            "detail": ""
+          },
+          {
+            "name": "what is not valid is told",
+            "ok": true,
+            "detail": ""
+          },
+          {
+            "name": "a bill is split in French",
+            "ok": true,
+            "detail": ""
+          }
+        ]
+      },
+      "tokens": {
+        "input": 8,
+        "cache_write": 11110,
+        "cache_read": 192161,
+        "output": 7025,
+        "thinking": 1621,
+        "total": 210304
+      },
+      "tokens_complete": true,
+      "cost_usd": 0.2678442,
+      "raw_model_usage": {
+        "claude-opus-5-6": {
+          "inputTokens": 34,
+          "outputTokens": 31398,
+          "thinkingTokens": 5982,
+          "cacheReadInputTokens": 652021,
+          "cacheCreationInputTokens": 50821,
+          "cacheCreationEphemeral5mInputTokens": 0,
+          "cacheCreationEphemeral1hInputTokens": 50821,
+          "webSearchRequests": 0,
+          "costUSD": 1.1650681999999999,
+          "contextWindow": 1000000,
+          "maxOutputTokens": 128000,
+          "canonicalModel": "claude-opus-5-6",
+          "provider": "firstParty",
+          "costBasis": "list"
+        }
+      },
+      "turns": 3,
+      "tool_calls": 2,
+      "tool_calls_by_name": {
+        "Bash": 2
+      },
+      "builds": 1,
+      "failed_builds": 0,
+      "build_seconds": 69.6,
+      "read_tokens_estimate": {
+        "build": 1318,
+        "device": 546
+      },
+      "web_commands": [],
+      "models": [
+        "claude-opus-5-6"
+      ],
+      "agent_error": false,
+      "agent_finished": true,
+      "download_seconds": 1,
+      "download_mb": 0.0
+    },
+    {
+      "step": "4-budget",
+      "success": true,
+      "seconds": 277.9,
+      "stopped_by_limit": null,
+      "tests": {
+        "tests": 30,
+        "failures": 0,
+        "reports": 3
+      },
+      "acceptance": {
+        "accepted": true,
+        "reason": null,
+        "checks": [
+          {
+            "name": "a shared module and a second application",
+            "ok": true,
+            "detail": ""
+          },
+          {
+            "name": "installed",
+            "ok": true,
+            "detail": ""
+          },
+          {
+            "name": "empty at first start",
+            "ok": true,
+            "detail": ""
+          },
+          {
+            "name": "expenses are added, the newest first, with an exact total",
+            "ok": true,
+            "detail": ""
+          },
+          {
+            "name": "what is not valid is ignored",
+            "ok": true,
+            "detail": ""
+          },
+          {
+            "name": "an expense is deleted",
+            "ok": true,
+            "detail": ""
+          },
+          {
+            "name": "the expenses are kept after a restart",
+            "ok": true,
+            "detail": ""
+          },
+          {
+            "name": "in French, with a comma",
+            "ok": true,
+            "detail": ""
+          },
+          {
+            "name": "in English again, with the expenses added in French",
+            "ok": true,
+            "detail": ""
+          },
+          {
+            "name": "no notification at exactly 100 €",
+            "ok": true,
+            "detail": ""
+          },
+          {
+            "name": "a notification over 100 €",
+            "ok": true,
+            "detail": ""
+          },
+          {
+            "name": "the notification is in French too",
+            "ok": true,
+            "detail": ""
+          },
+          {
+            "name": "a bill is split, rounded up",
+            "ok": true,
+            "detail": ""
+          },
+          {
+            "name": "what is not valid is told",
+            "ok": true,
+            "detail": ""
+          },
+          {
+            "name": "a bill is split in French",
+            "ok": true,
+            "detail": ""
+          }
+        ]
+      },
+      "tokens": {
+        "input": 16,
+        "cache_write": 17172,
+        "cache_read": 482164,
+        "output": 11089,
+        "thinking": 3028,
+        "total": 510441
+      },
+      "tokens_complete": true,
+      "cost_usd": 0.45565279999999975,
+      "raw_model_usage": {
+        "claude-opus-5-6": {
+          "inputTokens": 50,
+          "outputTokens": 42487,
+          "thinkingTokens": 9010,
+          "cacheReadInputTokens": 1134185,
+          "cacheCreationInputTokens": 67993,
+          "cacheCreationEphemeral5mInputTokens": 0,
+          "cacheCreationEphemeral1hInputTokens": 67993,
+          "webSearchRequests": 0,
+          "costUSD": 1.6207209999999996,
+          "contextWindow": 1000000,
+          "maxOutputTokens": 128000,
+          "canonicalModel": "claude-opus-5-6",
+          "provider": "firstParty",
+          "costBasis": "list"
+        }
+      },
+      "turns": 8,
+      "tool_calls": 6,
+      "tool_calls_by_name": {
+        "Bash": 5,
+        "Read": 1
+      },
+      "builds": 2,
+      "failed_builds": 1,
+      "build_seconds": 91.2,
+      "read_tokens_estimate": {
+        "build": 1494,
+        "other": 318,
+        "device": 69
+      },
+      "web_commands": [
+        "cd /work\n(jeka android: emulator > /tmp/emu.log 2>&1 &)\nE=src/main/kotlin/com/example/expenses; ET=src/test/kotlin/com/example/expenses; R=src/main/res\ncat > $E/Budget.kt <<'X'\npackage com.example.expenses\n\nimport java.math.BigDecimal\n\nval BUDGET: BigDecimal = BigDecimal(100)\n\n/** The total of the e"
+      ],
+      "models": [
+        "claude-opus-5-6"
+      ],
+      "agent_error": false,
+      "agent_finished": true,
+      "download_seconds": 4,
+      "download_mb": 94.7
+    }
+  ]
+}
