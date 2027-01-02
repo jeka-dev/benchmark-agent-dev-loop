@@ -64,6 +64,9 @@ A campaign can be stopped and restarted: finished runs are kept. It refuses to m
 `--tools` and `--series` restrict a campaign. Results go to `results/<campaign>/`: `report.md`, `runs.csv`, and for each
 run `result.json`, the network log, and for each step the transcript and the sources written by the agent.
 
+After a change of `classify` in `bench.py` (builds, help, web), count a recorded campaign again from its transcripts with
+`./bench.py reclassify --campaign <campaign>`, then run `report`.
+
 Check the harness without tokens: `python3 -m unittest discover tests`, then `./bench.py build` and `./bench.py smoke`, which
 builds a reference application with each tool through the closed network, and runs every acceptance check on it. The *Check* workflow does it on every push.
 

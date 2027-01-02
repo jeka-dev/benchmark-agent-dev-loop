@@ -120,6 +120,7 @@ def classify(command):
             is_help = not rest or any(
                 w in ("--help", "-h", "--doc", "-?", "--version", "-v", "-V", "help", "tasks", "properties") and
                 not (w == "-v" and name == "jeka") or w.startswith("help:") or w.startswith("--doc") or w.endswith("--doc")
+                or w.startswith("--llms")  # the guide of JeKa
                 for w in rest)
             kinds.add("help" if is_help else "build")
     for k in ("build", "help", "web"):
@@ -849,6 +850,25 @@ def other_version(run_dir, tool):
     return None
 
 
+RECLASSIFIED = ("builds", "failed_builds", "build_seconds", "read_tokens_estimate")
+
+
+def reclassify(args):
+    """Counts again the builds, and what the agent read, of a recorded campaign: after a change of `classify`."""
+    for f in sorted((RESULTS / args.campaign).glob("*/*/run-*/result.json")):
+        r = json.loads(f.read_text(encoding="utf-8"))
+        before = json.dumps(r)
+        for s in r["steps"]:
+            lines = (f.parent / s["step"] / "transcript.jsonl").read_text(encoding="utf-8").split("\n")
+            events = [e for e in map(json.loads, filter(None, lines)) if isinstance(e.get("message", {}), dict)]
+            m = analyse(events)
+            s.update({k: m[k] for k in RECLASSIFIED})
+        r.update({k: total(r["steps"])[k] for k in RECLASSIFIED})
+        if json.dumps(r) != before:
+            f.write_text(json.dumps(r, indent=2, ensure_ascii=False), encoding="utf-8")
+            print("updated", f.relative_to(RESULTS))
+
+
 def report(cfg, args):
     camp = RESULTS / args.campaign
     info = json.loads((camp / "campaign.json").read_text(encoding="utf-8"))
@@ -1050,12 +1070,12 @@ def main():
     sub = ap.add_subparsers(dest="cmd", required=True)
     for name in ("build", "smoke"):
         sub.add_parser(name).add_argument("--tools", nargs="+", choices=TOOLS)
-    for name in ("run", "plan", "report"):
+    for name in ("run", "plan", "report", "reclassify"):
         p = sub.add_parser(name)
         p.add_argument("--campaign", required=True)
         if name == "run":
             p.add_argument("--number", type=int, help="only this run number")
-        if name != "report":
+        if name not in ("report", "reclassify"):
             p.add_argument("--runs", type=int, help="runs per tool and per series (default: config.json)")
             p.add_argument("--series", nargs="+", choices=SERIES, default=list(SERIES))
             p.add_argument("--tools", nargs="+", choices=TOOLS)
@@ -1077,6 +1097,7 @@ def main():
         cfg["tools"]["jeka"] = cfg["jeka_snapshot"]
         cfg["allowed_hosts"] = cfg["allowed_hosts"] + ["central.sonatype.com"]
     {"build": lambda: build(cfg, args.tools), "smoke": lambda: smoke(cfg, args.tools), "plan": lambda: print_plan(cfg, args), "run": lambda: run(cfg, args), "report": lambda: report(cfg, args),
+     "reclassify": lambda: reclassify(args),
      "build-times": lambda: build_times(cfg, args)}[args.cmd]()
 
 

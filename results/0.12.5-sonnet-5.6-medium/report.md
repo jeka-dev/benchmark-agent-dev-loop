@@ -21,15 +21,15 @@ Median (min – max) over the **successful** runs. A run succeeds when, after ev
 | Output tokens, thinking included | 54,026 (49,441 – 58,929) | 63,848 (57,468 – 65,946) | 56,244 (53,039 – 63,260) |
 | Thinking tokens | 11,452 (10,991 – 12,175) | 14,386 (13,336 – 14,665) | 11,193 (10,851 – 13,490) |
 | Time, end to end (s) | 689 (556 – 786) | 780 (690 – 811) | 641 (594 – 995) |
-| of which build commands (s) | 293 (165 – 432) | 371 (312 – 418) | 284 (235 – 635) |
+| of which build commands (s) | 292 (165 – 432) | 371 (312 – 418) | 284 (235 – 635) |
 | of which downloading (s) | 29 (26 – 31) | 42 (41 – 52) | 43 (39 – 49) |
 | Cost at API prices (USD) | 1.22 (1.06 – 1.35) | 1.26 (1.12 – 1.32) | 1.07 (1.04 – 1.24) |
 | Turns | 47 (35 – 78) | 42 (35 – 61) | 41 (29 – 50) |
 | Tool calls | 39 (27 – 70) | 34 (27 – 53) | 33 (21 – 42) |
-| Builds | 18 (16 – 20) | 15 (12 – 15) | 11 (10 – 16) |
+| Builds | 16 (14 – 17) | 15 (12 – 15) | 11 (10 – 16) |
 | Failed builds | 5 (2 – 8) | 3 (1 – 6) | 4 (2 – 7) |
-| Read from build output (tokens, estimate) | 14,585 (13,013 – 17,990) | 7,084 (6,389 – 7,291) | 5,473 (4,378 – 7,722) |
-| Read from tool help (tokens, estimate) | 928 (100 – 1,119) | 0 (0 – 559) | 314 (168 – 346) |
+| Read from build output (tokens, estimate) | 7,850 (6,599 – 10,778) | 7,084 (6,389 – 7,291) | 5,473 (4,378 – 7,722) |
+| Read from tool help (tokens, estimate) | 7,457 (6,526 – 8,899) | 0 (0 – 559) | 314 (168 – 346) |
 | Read from the web (tokens, estimate) | 1,010 (309 – 1,660) | 1,453 (503 – 2,705) | 1,798 (794 – 5,959) |
 
 Cumulated after each step: does the learning cost of a tool pay off along the way?
@@ -49,12 +49,12 @@ Each step alone:
 
 | Step | JeKa | Maven | Gradle |
 |---|---:|---:|---:|
-| 1-create | $0.18, 224,268 tokens, 76 s, 4 builds, 0 failed | $0.16, 144,333 tokens, 74 s, 2 builds, 1 failed | $0.16, 140,998 tokens, 92 s, 1 builds, 0 failed |
+| 1-create | $0.18, 224,268 tokens, 76 s, 3 builds, 0 failed | $0.16, 144,333 tokens, 74 s, 2 builds, 1 failed | $0.16, 140,998 tokens, 92 s, 1 builds, 0 failed |
 | 2-csv | $0.16, 236,322 tokens, 66 s, 2 builds, 1 failed | $0.19, 227,875 tokens, 96 s, 2 builds, 0 failed | $0.19, 207,731 tokens, 82 s, 2 builds, 1 failed |
 | 3-rules | $0.17, 254,977 tokens, 77 s, 2 builds, 0 failed | $0.17, 191,465 tokens, 73 s, 1 builds, 0 failed | $0.16, 175,433 tokens, 93 s, 2 builds, 0 failed |
 | 4-mapstruct | $0.09, 311,414 tokens, 37 s, 1 builds, 0 failed | $0.07, 218,244 tokens, 35 s, 1 builds, 0 failed | $0.08, 195,298 tokens, 39 s, 1 builds, 0 failed |
 | 5-concurrency | $0.08, 255,374 tokens, 143 s, 2 builds, 0 failed | $0.08, 218,301 tokens, 117 s, 1 builds, 0 failed | $0.08, 215,713 tokens, 88 s, 1 builds, 0 failed |
-| 6-custom-build | $0.15, 348,061 tokens, 60 s, 3 builds, 1 failed | $0.13, 265,197 tokens, 82 s, 1 builds, 1 failed | $0.09, 231,931 tokens, 50 s, 1 builds, 1 failed |
+| 6-custom-build | $0.15, 348,061 tokens, 60 s, 2 builds, 1 failed | $0.13, 265,197 tokens, 82 s, 1 builds, 1 failed | $0.09, 231,931 tokens, 50 s, 1 builds, 1 failed |
 | 7-codegen | $0.18, 528,473 tokens, 106 s, 2 builds, 1 failed | $0.23, 606,645 tokens, 152 s, 3 builds, 0 failed | $0.20, 451,712 tokens, 125 s, 2 builds, 1 failed |
 | 8-signature | $0.17, 547,069 tokens, 91 s, 3 builds, 2 failed | $0.17, 459,932 tokens, 121 s, 2 builds, 1 failed | $0.14, 401,931 tokens, 83 s, 1 builds, 1 failed |
 
