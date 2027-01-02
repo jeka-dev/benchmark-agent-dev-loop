@@ -28,5 +28,11 @@ jobs:
       - run: python3 -m unittest discover tests
       - name: Emulator of the acceptance test
         run: ./android/setup_runner.sh
+      # Maven Central limits the downloads: those of the images are kept, never those of the measures
+      - uses: actions/cache@v4
+        with:
+          path: android/downloads
+          key: android-${{ matrix.scenario == 'antennapod' && 'antennapod' || 'apps' }}-${{ matrix.tool }}-${{ hashFiles('android/config.json', 'android/Dockerfile', 'android/antennapod.py', 'android/antennapod/Dockerfile') }}
+          restore-keys: android-${{ matrix.scenario == 'antennapod' && 'antennapod' || 'apps' }}-${{ matrix.tool }}-
       - run: ./android/bench_android.py --scenario ${{ matrix.scenario }} build --tools ${{ matrix.tool }}
       - run: ./android/bench_android.py --scenario ${{ matrix.scenario }} smoke --tools ${{ matrix.tool }}

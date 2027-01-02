@@ -31,6 +31,7 @@ import acceptance_flashcards as flashcards  # noqa: E402
 import acceptance_weather as weather  # noqa: E402
 import bench  # noqa: E402
 import antennapod  # noqa: E402
+import downloads  # noqa: E402
 
 TOOLS = ("jeka", "gradle")
 # Not builds: their time and output would be counted as such with JeKa, and not with adb.
@@ -168,8 +169,12 @@ def build(cfg, tools, scenario="notes"):
                   "JEKA_REF": tool.get("ref")}
         args = [a for k, v in values.items() if v for a in ("--build-arg", f"{k}={v}")]
         print(f"== image {target}", flush=True)
-        subprocess.run(["docker", "build", "--target", target, "-t", bench.image(target), *args, "-f", str(HERE / "Dockerfile"),
-                        str(HERE.parent / "gateway")], check=True)
+        args += ["--build-context", f"downloads={downloads.folder('jeka-build')}", "-f", str(HERE / "Dockerfile"), str(HERE.parent / "gateway")]
+        subprocess.run(["docker", "build", "--target", target, "-t", bench.image(target), *args], check=True)
+        if target == "jeka":
+            # Already built, for the image above
+            subprocess.run(["docker", "build", "--target", "jeka-build", "-t", bench.image("jeka-build"), *args], check=True)
+            downloads.save(bench.image("jeka-build"), downloads.JEKA_BUILD, "jeka-build")
         if scenario == "antennapod" and target != "gateway":
             base = bench.image(target) + "-base"
             subprocess.run(["docker", "tag", bench.image(target), base], check=True)

@@ -84,6 +84,12 @@ jobs:
     steps:
       - uses: actions/checkout@v7
       - run: ./android/setup_runner.sh
+      # Maven Central limits the downloads: those of the images are kept, never those of the measures
+      - uses: actions/cache@v4
+        with:
+          path: android/downloads
+          key: android-${{ inputs.scenario == 'antennapod' && 'antennapod' || 'apps' }}-${{ matrix.item.tool }}-${{ hashFiles('android/config.json', 'android/Dockerfile', 'android/antennapod.py', 'android/antennapod/Dockerfile') }}
+          restore-keys: android-${{ inputs.scenario == 'antennapod' && 'antennapod' || 'apps' }}-${{ matrix.item.tool }}-
       - run: ./android/bench_android.py --scenario "$SCENARIO" build --tools "$TOOL"
       - name: Run the agent
         env:

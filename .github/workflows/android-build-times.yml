@@ -19,6 +19,12 @@ jobs:
         app: [compose, views]
     steps:
       - uses: actions/checkout@v7
+      # Maven Central limits the downloads: those of the images are kept, never those of the measures
+      - uses: actions/cache@v4
+        with:
+          path: android/downloads
+          key: android-apps-jeka-${{ hashFiles('android/config.json', 'android/Dockerfile', 'android/antennapod.py', 'android/antennapod/Dockerfile') }}
+          restore-keys: android-apps-jeka-
       - run: ./android/bench_android.py build --tools jeka gradle > /tmp/build.log 2>&1 || (tail -50 /tmp/build.log; exit 1)
       - run: ./android/build_times.py --app ${{ matrix.app }} --out /tmp/times
       - run: cat /tmp/times/report.md >> "$GITHUB_STEP_SUMMARY"
