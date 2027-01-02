@@ -287,6 +287,8 @@ the previous one, and checks that the notes are still there. `tests/test_android
     ([android-plugin#51](https://github.com/jeka-dev/android-plugin/pull/51)).
 - **Lint**: a release build with Gradle runs the fatal checks of Android Lint, a release build with JeKa doesn't (`jeka android: lint`
   does). Gradle does more there, which costs time, and may find mistakes. It matters in the weather scenario.
+- **The preparation of the machines uses a cache**, for Maven Central not to refuse its downloads: the dependencies of the build of JeKa, and
+  those of AntennaPod, which are on the machine in any case ([downloads.py](downloads.py)). The downloads of the agents are never cached.
 - **Outages are not counted**: when a step fails while a repository refused the downloads of the machine (HTTP 429), or when the
   emulator of the acceptance test fails twice, or its Android system crashes, the run is dropped, listed in the report with its reason, and has to be run again.
 - **Corrected afterwards**: in `weather-opus-5.6-medium`, the acceptance test demanded version 1.1.0 after the bug reports, though

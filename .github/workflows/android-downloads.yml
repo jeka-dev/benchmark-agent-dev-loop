@@ -1,0 +1,37 @@
+name: Android downloads
+
+# No token needed: fills the cache of the downloads from the main branch, the only one that all the branches read.
+# Twice a week too, else GitHub deletes a cache that nothing reads.
+on:
+  push:
+    branches: [main]
+    paths: ["android/config.json", "android/Dockerfile", "android/antennapod.py", "android/antennapod/Dockerfile", "android/downloads.py", ".github/workflows/android-downloads.yml"]
+  schedule:
+    - cron: "17 3 * * 1,4"
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  images:
+    runs-on: ubuntu-latest
+    timeout-minutes: 60
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - { tool: jeka, scenario: antennapod }
+          - { tool: gradle, scenario: antennapod }
+          - { tool: jeka, scenario: notes }
+    steps:
+      - uses: actions/checkout@v7
+      - name: Room for the images
+        run: ./android/setup_runner.sh
+      # Maven Central limits the downloads: those of the images are kept, never those of the measures
+      - uses: actions/cache@v4
+        with:
+          path: android/downloads
+          key: android-${{ matrix.scenario == 'antennapod' && 'antennapod' || 'apps' }}-${{ matrix.tool }}-${{ hashFiles('android/config.json', 'android/Dockerfile', 'android/antennapod.py', 'android/antennapod/Dockerfile') }}
+          restore-keys: android-${{ matrix.scenario == 'antennapod' && 'antennapod' || 'apps' }}-${{ matrix.tool }}-
+      - run: ./android/bench_android.py --scenario ${{ matrix.scenario }} build --tools ${{ matrix.tool }}

@@ -15,6 +15,7 @@ import xml.etree.ElementTree as ET
 import zipfile
 
 import bench
+import downloads
 
 HERE = pathlib.Path(__file__).resolve().parent
 UPSTREAM, BASE = "https://github.com/AntennaPod/AntennaPod", "69ed9d1822056030546153aca978a64567703164"
@@ -138,7 +139,10 @@ def build_image(tool, base):
         context = pathlib.Path(tmp)
         project(tool, context / "project")
         subprocess.run(["docker", "build", "-t", bench.image(tool), "--build-arg", f"BASE={base}", "--build-arg",
-                        f"WARM_UP={WARM_UP[tool]}", "-f", str(HERE / "antennapod/Dockerfile"), str(context)], check=True)
+                        f"WARM_UP={WARM_UP[tool]}", "--build-arg", f"DOWNLOADS={downloads.ANTENNAPOD[tool]}",
+                        "--build-context", f"downloads={downloads.folder('antennapod-' + tool)}",
+                        "-f", str(HERE / "antennapod/Dockerfile"), str(context)], check=True)
+    downloads.save(bench.image(tool), downloads.ANTENNAPOD[tool], "antennapod-" + tool)
 
 
 def changed(commit, tests):
