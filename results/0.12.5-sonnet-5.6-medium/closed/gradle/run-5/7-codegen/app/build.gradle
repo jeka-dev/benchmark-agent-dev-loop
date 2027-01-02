@@ -1,0 +1,115 @@
+plugins {
+    id 'java'
+    id 'org.springframework.boot' version '4.2.1'
+    id 'io.spring.dependency-management' version '1.1.7'
+}
+
+group = 'com.example'
+version = '1.0.0'
+
+java {
+    toolchain {
+        languageVersion = JavaLanguageVersion.of(21)
+    }
+}
+
+repositories {
+    mavenCentral()
+}
+
+dependencies {
+    implementation 'org.springframework.boot:spring-boot-starter-webmvc'
+    implementation 'org.springframework.boot:spring-boot-starter-data-jpa'
+    implementation 'org.springframework.boot:spring-boot-starter-validation'
+    implementation 'org.apache.commons:commons-csv:1.14.1'
+    implementation 'org.mapstruct:mapstruct:1.7.0'
+    annotationProcessor 'org.mapstruct:mapstruct-processor:1.7.0'
+    runtimeOnly 'com.h2database:h2'
+    testImplementation 'org.springframework.boot:spring-boot-starter-webmvc-test'
+    testRuntimeOnly 'org.junit.platform:junit-platform-launcher'
+}
+
+/** Downloads the Bootstrap icons, checks the archive, and keeps the book*.svg files plus an index of their names. */
+abstract class FetchBookIcons extends DefaultTask {
+
+    @Input
+    abstract Property<String> getUrl()
+
+    @Input
+    abstract Property<String> getSha256()
+
+    @OutputDirectory
+    abstract DirectoryProperty getOutputDirectory()
+
+    @Inject
+    abstract ArchiveOperations getArchives()
+
+    @Inject
+    abstract FileSystemOperations getFiles()
+
+    @TaskAction
+    void fetch() {
+        def archive = new File(temporaryDir, 'icons.zip')
+        def connection = new URI(url.get()).toURL().openConnection()
+        connection.connectTimeout = 30_000
+        connection.readTimeout = 60_000
+        connection.inputStream.withCloseable { input ->
+            archive.withOutputStream { output -> input.transferTo(output) }
+        }
+
+        // Verify before reading anything from the archive
+        def actual = java.security.MessageDigest.getInstance('SHA-256').digest(archive.bytes).encodeHex().toString()
+        if (actual != sha256.get()) {
+            throw new GradleException("SHA-256 mismatch for ${url.get()}: expected ${sha256.get()}, got ${actual}")
+        }
+
+        def icons = outputDirectory.get().dir('static/icons').asFile
+        // sync also removes whatever a previous run left behind
+        files.sync {
+            from(archives.zipTree(archive)) {
+                include '**/book*.svg'
+                eachFile { it.path = it.name }
+                includeEmptyDirs = false
+                duplicatesStrategy = DuplicatesStrategy.FAIL
+            }
+            into icons
+        }
+        def names = icons.list().toList().sort()
+        if (names.empty) {
+            throw new GradleException("No book*.svg icon in ${url.get()}")
+        }
+        new File(icons, 'index.json').setText(groovy.json.JsonOutput.toJson(names), 'UTF-8')
+    }
+}
+
+def fetchBookIcons = tasks.register('fetchBookIcons', FetchBookIcons) {
+    url = 'https://github.com/twbs/icons/releases/download/v1.11.3/bootstrap-icons-1.11.3.zip'
+    sha256 = '100a3d6bd8484d52010b44fa81a2d5b5653f6ddffc20ed6eb346f6517ab64e4f'
+    outputDirectory = layout.buildDirectory.dir('generated/book-icons')
+}
+
+// As a resource directory, the task output ends up in the jar and the task runs whenever it is needed
+sourceSets.main.resources.srcDir(fetchBookIcons)
+
+def generateGenreEnum = tasks.register('generateGenreEnum', GenerateGenreEnum) {
+    genres = layout.projectDirectory.file('catalog/genres.json')
+    schema = layout.projectDirectory.file('catalog/genres.schema.json')
+    outputDirectory = layout.buildDirectory.dir('generated/sources/genres')
+}
+
+// As a source directory, the task runs before compilation and its output is compiled with the application
+sourceSets.main.java.srcDir(generateGenreEnum)
+
+tasks.named('test') {
+    useJUnitPlatform()
+}
+
+// Only the executable Spring Boot jar, no extra "-plain" jar
+tasks.named('jar') {
+    enabled = false
+}
+
+// Fail the build if a DTO field is left unmapped
+tasks.named('compileJava') {
+    options.compilerArgs << '-Amapstruct.unmappedTargetPolicy=ERROR'
+}

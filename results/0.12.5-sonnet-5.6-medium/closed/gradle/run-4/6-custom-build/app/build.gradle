@@ -1,0 +1,110 @@
+import groovy.json.JsonOutput
+
+import java.security.MessageDigest
+
+plugins {
+    id 'java'
+    id 'org.springframework.boot' version '4.2.1'
+}
+
+group = 'com.example'
+version = '1.0.0'
+
+java {
+    toolchain {
+        languageVersion = JavaLanguageVersion.of(21)
+    }
+}
+
+repositories {
+    mavenCentral()
+}
+
+dependencies {
+    implementation platform(org.springframework.boot.gradle.plugin.SpringBootPlugin.BOM_COORDINATES)
+    implementation 'org.springframework.boot:spring-boot-starter-webmvc'
+    implementation 'org.springframework.boot:spring-boot-starter-data-jpa'
+    implementation 'org.springframework.boot:spring-boot-starter-validation'
+    implementation 'org.apache.commons:commons-csv:1.14.1'
+    implementation 'org.mapstruct:mapstruct:1.7.0'
+    annotationProcessor 'org.mapstruct:mapstruct-processor:1.7.0'
+    runtimeOnly 'com.h2database:h2'
+
+    testImplementation 'org.springframework.boot:spring-boot-starter-webmvc-test'
+    testRuntimeOnly 'org.junit.platform:junit-platform-launcher'
+}
+
+// Downloads an icon archive, checks it, and lays out the book icons as static web resources.
+abstract class FetchIcons extends DefaultTask {
+
+    @Input
+    abstract Property<String> getUrl()
+
+    @Input
+    abstract Property<String> getSha256()
+
+    @OutputDirectory
+    abstract DirectoryProperty getOutputDirectory()
+
+    @Inject
+    abstract ArchiveOperations getArchives()
+
+    @Inject
+    abstract FileSystemOperations getFiles()
+
+    @TaskAction
+    void fetch() {
+        def archive = new File(temporaryDir, 'icons.zip')
+        def connection = new URI(url.get()).toURL().openConnection()
+        connection.connectTimeout = 30_000
+        connection.readTimeout = 60_000
+        connection.inputStream.withCloseable { input ->
+            archive.withOutputStream { output -> input.transferTo(output) }
+        }
+
+        // Verified before anything in the archive is read.
+        def actual = MessageDigest.getInstance('SHA-256').digest(archive.bytes).encodeHex().toString()
+        if (actual != sha256.get()) {
+            throw new GradleException("SHA-256 mismatch for ${url.get()}: expected ${sha256.get()}, got ${actual}")
+        }
+
+        def icons = outputDirectory.get().dir('static/icons').asFile
+        files.delete { delete(outputDirectory) }
+        files.copy {
+            from(archives.zipTree(archive)) {
+                include { it.directory || (it.name.startsWith('book') && it.name.endsWith('.svg')) }
+                // Drop the folders inside the archive.
+                eachFile { path = name }
+                includeEmptyDirs = false
+            }
+            into(icons)
+            duplicatesStrategy = DuplicatesStrategy.FAIL
+        }
+
+        def names = icons.list().toList().sort()
+        if (names.empty) {
+            throw new GradleException("No book icons found in ${url.get()}")
+        }
+        new File(icons, 'index.json').setText(JsonOutput.toJson(names), 'UTF-8')
+    }
+}
+
+def fetchIcons = tasks.register('fetchIcons', FetchIcons) {
+    description = 'Downloads the book icons that are embedded in the jar.'
+    url = 'https://github.com/twbs/icons/releases/download/v1.11.3/bootstrap-icons-1.11.3.zip'
+    sha256 = '100a3d6bd8484d52010b44fa81a2d5b5653f6ddffc20ed6eb346f6517ab64e4f'
+    outputDirectory = layout.buildDirectory.dir('generated/icons')
+}
+
+tasks.named('processResources') {
+    from(fetchIcons)
+}
+
+// Only the executable Spring Boot jar is produced.
+tasks.named('jar') {
+    enabled = false
+}
+
+tasks.named('test') {
+    useJUnitPlatform()
+}

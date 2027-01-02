@@ -3,7 +3,7 @@
 What does it really cost an AI agent, in tokens and in time, to create an application and make it evolve with each build
 tool? Protocol discussed in [jeka-dev/jeka#676](https://github.com/jeka-dev/jeka/issues/676).
 
-**[Report](https://jeka-dev.github.io/benchmark-agent-dev-loop/)** (source: `docs/index.html`): JeKa 0.12.4, Maven and Gradle, with Opus 5.6 and
+**[Report](https://jeka-dev.github.io/benchmark-agent-dev-loop/)** (source: `docs/index.html`): JeKa 0.12.5, Maven and Gradle, with Opus 5.6 and
 Sonnet 5.6 at medium effort, five runs per tool in the *web closed* series. The *web open* series is not measured yet with these versions.
 
 The other folders of `results` are pilots, not to be published: `results/pilot` is limited to the creation of the application,

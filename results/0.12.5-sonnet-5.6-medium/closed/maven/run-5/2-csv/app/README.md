@@ -1,0 +1,23 @@
+# Library API
+
+Java 21, Spring Boot, JPA, in-memory H2. Data is lost when the application stops.
+
+    mvn package                          # build and test
+    java -jar target/library-1.0.0.jar   # listens on :8080
+
+| Method | Path                 | Body                  | Success | Errors   |
+|--------|----------------------|-----------------------|---------|----------|
+| POST   | /books               | `{"title","author"}`  | 201     | 400      |
+| GET    | /books               |                       | 200     |          |
+| GET    | /books/{id}          |                       | 200     | 404      |
+| POST   | /books/{id}/loans    | `{"borrower"}`        | 201     | 400, 404, 409 |
+| POST   | /loans/{id}/return   |                       | 200     | 404, 409 |
+| GET    | /books/export        |                       | 200     |          |
+| POST   | /books/import        | `text/csv`            | 201     | 400, 415 |
+
+CSV is UTF-8. An import file starts with the line `title,author`; if any line is invalid
+(including an empty line), nothing is imported.
+
+    curl -H 'Content-Type: text/csv' --data-binary @books.csv localhost:8080/books/import
+
+Title, author and borrower are limited to 255 characters (400 if longer).

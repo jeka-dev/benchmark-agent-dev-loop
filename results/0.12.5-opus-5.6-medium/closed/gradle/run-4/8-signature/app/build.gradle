@@ -1,0 +1,175 @@
+import com.example.library.build.GenerateGenres
+import com.example.library.build.SignLibraries
+import groovy.json.JsonOutput
+import java.security.MessageDigest
+import java.util.zip.ZipFile
+import javax.inject.Inject
+
+plugins {
+    id 'java'
+    id 'org.springframework.boot' version '4.2.1'
+}
+
+group = 'com.example'
+version = '1.0.0'
+
+java {
+    toolchain {
+        languageVersion = JavaLanguageVersion.of(21)
+    }
+}
+
+repositories {
+    mavenCentral()
+}
+
+def mapstructVersion = '1.7.0'
+
+dependencies {
+    implementation platform(org.springframework.boot.gradle.plugin.SpringBootPlugin.BOM_COORDINATES)
+    implementation 'org.springframework.boot:spring-boot-starter-webmvc'
+    implementation 'org.springframework.boot:spring-boot-starter-data-jpa'
+    implementation 'org.springframework.boot:spring-boot-starter-validation'
+    implementation 'org.apache.commons:commons-csv:1.14.1'
+    implementation "org.mapstruct:mapstruct:$mapstructVersion"
+    annotationProcessor "org.mapstruct:mapstruct-processor:$mapstructVersion"
+    runtimeOnly 'com.h2database:h2'
+
+    testImplementation 'org.springframework.boot:spring-boot-starter-webmvc-test'
+    testRuntimeOnly 'org.junit.platform:junit-platform-launcher'
+}
+
+// Only produce the runnable Spring Boot jar, not the additional "-plain" one.
+tasks.named('jar') {
+    enabled = false
+}
+
+tasks.named('test') {
+    useJUnitPlatform()
+}
+
+tasks.named('compileJava') {
+    // Fail the build if a DTO field has no source, and generate the mappers as Spring beans.
+    options.compilerArgs += [
+            '-Amapstruct.unmappedTargetPolicy=ERROR',
+            '-Amapstruct.defaultComponentModel=spring'
+    ]
+}
+
+/** Downloads an icon archive, checks it, and keeps the matching icons plus an index.json listing them. */
+abstract class FetchIcons extends DefaultTask {
+
+    @Input
+    abstract Property<String> getUrl()
+
+    @Input
+    abstract Property<String> getSha256()
+
+    @Input
+    abstract Property<String> getFileNamePrefix()
+
+    /** Path of the icons inside the output directory. */
+    @Input
+    abstract Property<String> getTargetPath()
+
+    @OutputDirectory
+    abstract DirectoryProperty getOutputDirectory()
+
+    @Inject
+    abstract FileSystemOperations getFileSystem()
+
+    @TaskAction
+    void fetch() {
+        File archive = new File(temporaryDir, 'icons.zip')
+        download(archive)
+        verify(archive)
+
+        fileSystem.delete { it.delete(outputDirectory) }
+        File target = outputDirectory.dir(targetPath).get().asFile
+        target.mkdirs()
+        List<String> names = extract(archive, target)
+        if (names.isEmpty()) {
+            throw new GradleException("No icon starting with '${fileNamePrefix.get()}' in ${url.get()}")
+        }
+        new File(target, 'index.json').setText(JsonOutput.toJson(names.sort()), 'UTF-8')
+    }
+
+    private void download(File archive) {
+        URLConnection connection = URI.create(url.get()).toURL().openConnection()
+        connection.connectTimeout = 30_000
+        connection.readTimeout = 60_000
+        connection.inputStream.withCloseable { input ->
+            archive.withOutputStream { it << input }
+        }
+    }
+
+    private void verify(File archive) {
+        String actual = MessageDigest.getInstance('SHA-256').digest(archive.bytes).encodeHex().toString()
+        if (actual != sha256.get()) {
+            archive.delete()
+            throw new GradleException("SHA-256 mismatch for ${url.get()}: expected ${sha256.get()}, got ${actual}")
+        }
+    }
+
+    private List<String> extract(File archive, File target) {
+        List<String> names = []
+        new ZipFile(archive).withCloseable { zip ->
+            zip.entries().findAll { !it.directory }.each { entry ->
+                // Only the file name is used, so an entry can never be written outside the target.
+                String name = entry.name.tokenize('/').last()
+                if (name.startsWith(fileNamePrefix.get()) && name.endsWith('.svg')) {
+                    File icon = new File(target, name)
+                    if (!icon.createNewFile()) {
+                        throw new GradleException("Several icons are named ${name} in ${url.get()}")
+                    }
+                    icon.bytes = zip.getInputStream(entry).withCloseable { it.bytes }
+                    names << name
+                }
+            }
+        }
+        return names
+    }
+}
+
+def fetchIcons = tasks.register('fetchIcons', FetchIcons) {
+    description = 'Downloads the book icons served under /icons.'
+    group = 'build'
+    url = 'https://github.com/twbs/icons/releases/download/v1.11.3/bootstrap-icons-1.11.3.zip'
+    sha256 = '100a3d6bd8484d52010b44fa81a2d5b5653f6ddffc20ed6eb346f6517ab64e4f'
+    fileNamePrefix = 'book'
+    // Spring Boot serves classpath:/static/** at the root of the application.
+    targetPath = 'static/icons'
+    outputDirectory = layout.buildDirectory.dir('generated/icons')
+}
+
+// Packages the icons as resources, and makes every build of the jar run the task.
+sourceSets.main.resources.srcDir(fetchIcons)
+
+def generateGenres = tasks.register('generateGenres', GenerateGenres) {
+    description = 'Validates catalog/genres.json and generates the Genre enum from it.'
+    group = 'build'
+    genresFile = layout.projectDirectory.file('catalog/genres.json')
+    schemaFile = layout.projectDirectory.file('catalog/genres.schema.json')
+    packageName = 'com.example.library.genre'
+    outputDirectory = layout.buildDirectory.dir('generated/genres')
+}
+
+// Compiles the enum with the application, and makes every build run the task.
+sourceSets.main.java.srcDir(generateGenres)
+
+def signLibraries = tasks.register('signLibraries', SignLibraries) {
+    description = 'Lists the libraries embedded in the runnable jar, and signs the list.'
+    group = 'build'
+    def bootJar = tasks.named('bootJar')
+    jar = bootJar.flatMap { it.archiveFile }
+    privateKey = layout.projectDirectory.file('signing/key.pem')
+    certificate = layout.projectDirectory.file('signing/certificate.pem')
+    password = providers.environmentVariable('SIGNING_PASSWORD').orElse('library-demo')
+    librariesFile = bootJar.flatMap { it.destinationDirectory.file('libraries.json') }
+    signatureFile = bootJar.flatMap { it.destinationDirectory.file('libraries.json.p7s') }
+}
+
+// Whatever command builds the jar, its list of libraries is written and signed right after.
+tasks.named('bootJar') {
+    finalizedBy signLibraries
+}
